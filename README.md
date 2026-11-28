@@ -37,6 +37,7 @@ Control4 DriverWorks.
 | Key derivation | PBKDF2-HMAC-SHA256/SHA512 (RFC 8018) | `crypto.pbkdf2` |
 | PAKE | SRP-6a client, RFC 5054 group 15 + SHA-512 | `crypto.srp` |
 | PAKE | SPAKE2+ (RFC 9383), P256-SHA256-HKDF-SHA256-HMAC-SHA256, both roles | `crypto.spake2plus` |
+| Public key | RSA key generation, DER export and import, PKCS #1 v1.5 decryption (RFC 8017) | `crypto.rsa` |
 | Big integers | Arbitrary precision, OpenSSL-preferred modexp, mul and divmod | `crypto.bignum` |
 | Elliptic curve | NIST P-256 points, scalar multiplication, SEC 1 encoding | `crypto.p256` |
 | Randomness | CSPRNG bytes, or a hard failure | `crypto.random` |

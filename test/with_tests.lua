@@ -23,6 +23,7 @@ local SELFTESTS = {
   { "srp", (require("test_srp")) },
   { "p256", (require("test_p256")) },
   { "spake2plus", (require("test_spake2plus")) },
+  { "rsa", (require("test_rsa")) },
   { "x25519", (require("test_x25519")) },
   { "x448", (require("test_x448")) },
   { "ed25519", (require("test_ed25519")) },

@@ -25,6 +25,7 @@ lua-crypto/
 │   ├── srp.lua               # SRP-6a client, RFC 5054 group 15 + SHA-512 (HAP)
 │   ├── p256.lua              # NIST P-256 points and scalar multiplication; OpenSSL bn field
 │   ├── spake2plus.lua        # SPAKE2+, RFC 9383 P-256 suite, prover and verifier
+│   ├── rsa.lua               # RSA keygen, DER, PKCS #1 v1.5 decryption; arithmetic via bignum
 │   ├── openssl_wrapper.lua   # Optional lua-openssl acceleration + graceful fallback
 │   ├── annotations.lua       # Shared LuaCATS aliases (workspace-wide; not require'd)
 │   └── utils/
@@ -144,7 +145,7 @@ Nothing under `src/` is test code: tests live in `test/`, benchmarks in `bench/`
 and `make build` fails if `build/crypto.lua` mentions `selftest` or `benchmark`.
 A test that needs a private function or value reads it from that module's
 `_internal` table (bignum, chacha20, chacha20_poly1305, ed25519,
-openssl_wrapper, p256, spake2plus, srp); keep those tables to what the tests
+openssl_wrapper, p256, rsa, spake2plus, srp); keep those tables to what the tests
 use.
 
 ### OpenSSL acceleration and fallback
@@ -205,6 +206,11 @@ Routing is deliberate and hardwired, not runtime-probed:
   where a point enters or leaves. Otherwise `crypto.bignum`. Points are affine
   byte strings, so toggling the flag never strands one. `p256.is_accelerated()`
   reports which, with reasons in bignum's terms.
+- **rsa** → nothing of its own: every modular exponentiation goes through
+  `bignum.mod_exp`, so it runs on OpenSSL when that is accelerated.
+  `rsa.is_accelerated()` delegates to `bignum.is_accelerated("mod_exp")`. Key
+  generation calls `opts.step` after each Miller-Rabin exponentiation, for a
+  driver to spread it over timer ticks.
 - **spake2plus** → nothing of its own: P-256 through `p256`, SHA-256, HKDF and
   HMAC through their modules. `spake2plus.is_accelerated()` delegates to `p256`.
   A full exchange is five scalar multiplications per side, so `opts.step` is

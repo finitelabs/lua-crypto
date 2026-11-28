@@ -14,7 +14,7 @@
 #
 # Available modules: sha256, sha512, blake2, chacha20, chacha20_poly1305,
 #                    poly1305, aes_gcm, aes_ccm, hkdf, pbkdf2, random, bignum,
-#                    srp, p256, spake2plus, x25519, x448, ed25519,
+#                    srp, p256, spake2plus, rsa, x25519, x448, ed25519,
 #                    openssl_wrapper, utils_bytes
 
 set -e  # Exit on any error
@@ -60,7 +60,7 @@ if [ -n "$TEST_BUNDLE" ]; then
 fi
 
 # Parse command line arguments to determine which modules to run
-all_modules=("sha256" "sha512" "blake2" "chacha20" "chacha20_poly1305" "poly1305" "aes_gcm" "aes_ccm" "hkdf" "pbkdf2" "random" "bignum" "srp" "p256" "spake2plus" "x25519" "x448" "ed25519" "openssl_wrapper" "utils_bytes" "lpack")
+all_modules=("sha256" "sha512" "blake2" "chacha20" "chacha20_poly1305" "poly1305" "aes_gcm" "aes_ccm" "hkdf" "pbkdf2" "random" "bignum" "srp" "p256" "spake2plus" "rsa" "x25519" "x448" "ed25519" "openssl_wrapper" "utils_bytes" "lpack")
 default_modules=("${all_modules[@]}")
 modules_to_run=("$@")
 
@@ -157,6 +157,7 @@ run_selftest "Bignum"             "bignum"
 run_selftest "SRP-6a"             "srp"
 run_selftest "P-256"              "p256"
 run_selftest "SPAKE2+"            "spake2plus"
+run_selftest "RSA"                "rsa"
 run_selftest "X25519"             "x25519"
 run_selftest "X448"               "x448"
 run_selftest "Ed25519"            "ed25519"

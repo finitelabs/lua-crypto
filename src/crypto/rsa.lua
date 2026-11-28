@@ -101,8 +101,8 @@ local function mod_inverse(a, m)
 end
 
 --- Miller-Rabin rounds for a random candidate of this many bits: the
---- average-case bounds behind OpenSSL 1.1's BN_prime_checks_for_size, an error
---- below 2^-80.
+--- average-case bounds of HAC Table 4.4 (OpenSSL 1.0's BN_prime_checks_for_size),
+--- an error below 2^-80.
 --- @param bits integer
 --- @return integer
 local function rounds_for(bits)

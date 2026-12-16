@@ -224,6 +224,7 @@ local function selftest()
             end,
           })
           assert(ok == true and steps == 1, "step should run once")
+          --- @diagnostic disable-next-line: assign-type-mismatch -- the wrong type is the test
           assert(not pcall(ecdsa.verify, public, "sample", sample, { step = 1 }), "step must be a function")
         end,
       },
@@ -282,15 +283,14 @@ local function selftest()
           bad("not a sequence", "\49" .. string_sub(good, 2))
           bad("trailing byte", good .. "\0")
           bad("truncated", string_sub(good, 1, #good - 1))
-          bad(
-            "wrong sequence length",
-            string_sub(good, 1, 1) .. string.char(good:byte(2) + 1) .. string_sub(good, 3) .. "\0"
-          )
+          bad("wrong sequence length", "\48\8\2\1\1\2\1\1")
           bad("long-form length", "\48\129" .. string.char(#good - 2) .. string_sub(good, 3))
           bad("negative integer", "\48\6\2\1\128\2\1\1")
           bad("padded integer", "\48\7\2\2\0\1\2\1\1")
           bad("empty integer", "\48\5\2\0\2\1\1")
-          bad("integer too long", "\48\72\2\34" .. string_rep("\1", 34) .. "\2\34" .. string_rep("\1", 34))
+          bad("integer too long", "\48\38\2\33" .. string_rep("\1", 33) .. "\2\1\1")
+          bad("trailing byte inside the sequence", "\48\7\2\1\1\2\1\1\0")
+          bad("sequence longer than any signature", good .. good)
           bad("not an integer", "\48\6\4\1\1\2\1\1")
           assert(not pcall(ecdsa.signature_to_der, "short"), "to_der needs 64 bytes")
         end,

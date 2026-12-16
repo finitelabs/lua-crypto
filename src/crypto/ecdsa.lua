@@ -50,14 +50,20 @@ local N_MINUS_2_BN = bignum.sub(N_BN, bignum.from_hex("02"))
 -- INTERNAL HELPERS
 -- ============================================================================
 
+--- Whether a big number is in [1, n-1].
+--- @param value BigNum
+--- @return boolean
+local function is_valid_scalar(value)
+  return not bignum.is_zero(value) and bignum.compare(value, N_BN) < 0
+end
+
 --- Raise unless `private` is a scalar in [1, n-1].
 --- @param private any
 local function check_private_key(private)
   if type(private) ~= "string" or #private ~= 32 then
     error("ECDSA: a private key must be a 32-byte big-endian scalar", 3)
   end
-  local d = bignum.from_bytes(private)
-  if bignum.is_zero(d) or bignum.compare(d, N_BN) >= 0 then
+  if not is_valid_scalar(bignum.from_bytes(private)) then
     error("ECDSA: a private key must be in [1, n-1]", 3)
   end
 end
@@ -82,13 +88,6 @@ local function stepper(opts)
   return step
 end
 
---- Whether a big number is in [1, n-1].
---- @param value BigNum
---- @return boolean
-local function is_valid_scalar(value)
-  return not bignum.is_zero(value) and bignum.compare(value, N_BN) < 0
-end
-
 --- Modular inverse mod n by Fermat's little theorem.
 --- @param value BigNum In [1, n-1]
 --- @return BigNum inverse
@@ -104,7 +103,7 @@ end
 local function nonce_candidates(private, digest)
   local hmac = sha256.hmac_sha256
   -- bits2octets: the digest reduced mod n
-  local h1 = bignum.to_bytes(bignum.mod(bignum.from_bytes(digest), N_BN), 32)
+  local h1 = p256.reduce(digest)
   local v = string_rep("\1", 32)
   local k = string_rep("\0", 32)
   k = hmac(k, v .. "\0" .. private .. h1)
@@ -271,7 +270,7 @@ end
 
 --- Convert a DER signature to raw `r || s`.
 ---
---- Strict DER: minimal lengths, positive integers and no trailing bytes.
+--- Strict DER: minimal lengths, non-negative integers and no trailing bytes.
 --- Returns nil and a reason rather than raising, since the input is normally a
 --- peer's.
 --- @param der string

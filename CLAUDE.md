@@ -24,6 +24,7 @@ lua-crypto/
 │   ├── bignum.lua            # Arbitrary-precision integers; OpenSSL-preferred modexp, mul, divmod
 │   ├── srp.lua               # SRP-6a client, RFC 5054 group 15 + SHA-512 (HAP)
 │   ├── p256.lua              # NIST P-256 points and scalar multiplication; OpenSSL bn field
+│   ├── ecdsa.lua             # ECDSA P-256 + SHA-256, RFC 6979 nonces, raw and DER signatures
 │   ├── spake2plus.lua        # SPAKE2+, RFC 9383 P-256 suite, prover and verifier
 │   ├── rsa.lua               # RSA keygen, DER, PKCS #1 v1.5 decryption; arithmetic via bignum
 │   ├── openssl_wrapper.lua   # Optional lua-openssl acceleration + graceful fallback
@@ -211,6 +212,10 @@ Routing is deliberate and hardwired, not runtime-probed:
   `rsa.is_accelerated()` delegates to `bignum.is_accelerated("mod_exp")`. Key
   generation calls `opts.step` after each Miller-Rabin exponentiation, for a
   driver to spread it over timer ticks.
+- **ecdsa** → nothing of its own: scalar multiplication through `p256`, SHA-256
+  and HMAC through their modules, the group-order arithmetic through `bignum`.
+  `ecdsa.is_accelerated()` delegates to `p256`. Signing is one scalar
+  multiplication and verifying is two, so `verify` calls `opts.step` between them.
 - **spake2plus** → nothing of its own: P-256 through `p256`, SHA-256, HKDF and
   HMAC through their modules. `spake2plus.is_accelerated()` delegates to `p256`.
   A full exchange is five scalar multiplications per side, so `opts.step` is

@@ -22,6 +22,7 @@ local SELFTESTS = {
   { "bignum", (require("test_bignum")) },
   { "srp", (require("test_srp")) },
   { "p256", (require("test_p256")) },
+  { "ecdsa", (require("test_ecdsa")) },
   { "spake2plus", (require("test_spake2plus")) },
   { "rsa", (require("test_rsa")) },
   { "x25519", (require("test_x25519")) },

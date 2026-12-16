@@ -3,7 +3,7 @@
 --- Pure-Lua implementations of hashing (SHA-256/512, BLAKE2), AEAD ciphers
 --- (ChaCha20-Poly1305, AES-GCM, AES-CCM), the Poly1305 MAC, HKDF and PBKDF2 key
 --- derivation, Curve25519/448 Diffie-Hellman, Ed25519 signatures, SRP-6a, NIST
---- P-256 group arithmetic, SPAKE2+ and RSA key generation and decryption. Runs on Lua 5.1, 5.2, 5.3, 5.4, 5.5, and
+--- P-256 group arithmetic, ECDSA, SPAKE2+ and RSA key generation and decryption. Runs on Lua 5.1, 5.2, 5.3, 5.4, 5.5, and
 --- LuaJIT with zero C dependencies.
 ---
 --- Key generation draws from `crypto.random`, which uses the host CSPRNG and
@@ -76,6 +76,10 @@ local crypto = {
   -- NIST P-256 group arithmetic (OpenSSL-preferred)
   --- @type crypto.p256
   p256 = require("crypto.p256"),
+
+  -- ECDSA over P-256 with SHA-256 (OpenSSL-preferred arithmetic)
+  --- @type crypto.ecdsa
+  ecdsa = require("crypto.ecdsa"),
 
   -- Password-authenticated key exchange over P-256 (both roles)
   --- @type crypto.spake2plus

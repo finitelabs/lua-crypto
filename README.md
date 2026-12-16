@@ -33,6 +33,7 @@ Control4 DriverWorks.
 | Diffie-Hellman | X25519 | `crypto.x25519` |
 | Diffie-Hellman | X448 | `crypto.x448` |
 | Signature | Ed25519 (RFC 8032) | `crypto.ed25519` |
+| Signature | ECDSA P-256 with SHA-256, RFC 6979 nonces, raw and DER signatures | `crypto.ecdsa` |
 | Key derivation | HKDF over SHA-256/SHA-512 (RFC 5869) | `crypto.hkdf` |
 | Key derivation | PBKDF2-HMAC-SHA256/SHA512 (RFC 8018) | `crypto.pbkdf2` |
 | PAKE | SRP-6a client, RFC 5054 group 15 + SHA-512 | `crypto.srp` |
@@ -214,6 +215,17 @@ assert(crypto.ed25519.verify(public_key, "message", signature))
 -- both the SHA-512 of the seed and the public-key scalar multiplication.
 local expanded = crypto.ed25519.expand_private_key(seed)
 local sig2 = crypto.ed25519.sign_expanded(expanded, public_key, "message")
+```
+
+```lua
+-- ECDSA P-256 with SHA-256; signatures are raw 64-byte r || s
+local private, public = crypto.ecdsa.generate_keypair()
+local signature = crypto.ecdsa.sign(private, "message")
+assert(crypto.ecdsa.verify(public, "message", signature))
+
+-- DER, for OpenSSL and X.509
+local der = crypto.ecdsa.signature_to_der(signature)
+assert(crypto.ecdsa.signature_from_der(der) == signature)
 ```
 
 ```lua

@@ -1,7 +1,7 @@
 --- @module "crypto.p256"
 --- NIST P-256 (secp256r1) group arithmetic: SEC 1 point encoding, scalar
 --- multiplication, point addition, and scalar helpers. It is what
---- `crypto.spake2plus` is built on; there is no ECDSA or ECDH API here.
+--- `crypto.spake2plus` and `crypto.ecdsa` are built on; there is no ECDH API here.
 ---
 --- Points
 --- ------

@@ -3,7 +3,7 @@
 ---
 --- Enough RSA for a client that hands a device its public key and decrypts what
 --- the device sends back: TP-Link's AES transport is the case it was written for.
---- There is no encryption or signing.
+--- It also signs and verifies with RSASSA-PKCS1-v1_5. There is no encryption.
 ---
 --- The arithmetic is `crypto.bignum`, so modular exponentiation runs on OpenSSL
 --- when acceleration is enabled and in pure Lua otherwise. Primes are drawn from
@@ -294,6 +294,227 @@ function rsa.decrypt_pkcs1(key, ciphertext)
     return nil, DECRYPT_ERROR
   end
   return string_sub(em, separator + 1)
+end
+
+-- RSASSA-PKCS1-v1_5 signatures (RFC 8017 sections 8.2 and 9.2)
+
+local sha256 = require("crypto.sha256")
+local sha512 = require("crypto.sha512")
+
+--- An RSA public key; an `RsaPrivateKey` is one too.
+--- @class RsaPublicKey
+--- @field n BigNum Modulus
+--- @field e BigNum Public exponent
+
+--- @class RsaPrivateKey: RsaPublicKey
+
+-- DigestInfo prefixes, RFC 8017 section 9.2 note 1: the DER of everything in
+-- DigestInfo before the digest itself.
+local DIGEST_INFO = {
+  sha1 = { prefix = "\48\33\48\9\6\5\43\14\3\2\26\5\0\4\20", length = 20 },
+  sha256 = { prefix = "\48\49\48\13\6\9\96\134\72\1\101\3\4\2\1\5\0\4\32", length = 32 },
+  sha512 = { prefix = "\48\81\48\13\6\9\96\134\72\1\101\3\4\2\3\5\0\4\64", length = 64 },
+}
+
+local HASHES = {
+  sha256 = sha256.sha256,
+  sha512 = sha512.sha512,
+}
+
+local VERIFY_ERROR_LENGTH = "rsa: signature length is not the modulus length"
+local VERIFY_ERROR_RANGE = "rsa: signature representative is not below the modulus"
+local VERIFY_ERROR_MISMATCH = "rsa: invalid signature"
+
+--- EMSA-PKCS1-v1_5 with the encoded `t` as given (RFC 8017 section 9.2 steps 3-5):
+--- 0x00 || 0x01 || PS || 0x00 || T, PS being at least 8 bytes of 0xFF.
+--- @param t string
+--- @param k integer Modulus length in bytes
+--- @return string|nil em
+--- @return string|nil err
+local function emsa_pkcs1_encode(t, k)
+  if k < #t + 11 then
+    return nil, "rsa: modulus too short for this signature block"
+  end
+  return "\0\1" .. string.rep("\255", k - #t - 3) .. "\0" .. t
+end
+
+--- The DigestInfo for `digest`, which must be what `hash` produces.
+--- @param hash string
+--- @param digest string
+--- @return string|nil t
+--- @return string|nil err
+local function digest_info(hash, digest)
+  local info = type(hash) == "string" and DIGEST_INFO[hash] or nil
+  if info == nil then
+    return nil, "rsa: unsupported hash " .. tostring(hash)
+  end
+  if type(digest) ~= "string" or #digest ~= info.length then
+    return nil, "rsa: digest is not " .. info.length .. " bytes"
+  end
+  return info.prefix .. digest
+end
+
+--- The digest of `message` and its DigestInfo, for the hashes this module can compute.
+--- @param hash string
+--- @param message string
+--- @return string|nil t
+--- @return string|nil err
+local function message_info(hash, message)
+  local compute = type(hash) == "string" and HASHES[hash] or nil
+  if compute == nil then
+    return nil, "rsa: unsupported hash " .. tostring(hash)
+  end
+  if type(message) ~= "string" then
+    return nil, "rsa: message must be a string"
+  end
+  return digest_info(hash, compute(message))
+end
+
+--- RSASP1 (RFC 8017 section 5.2.1) on EM through the CRT values, as the I2OSP
+--- of the result.
+--- @param key RsaPrivateKey
+--- @param em string
+--- @param k integer
+--- @return string
+local function rsasp1(key, em, k)
+  local m = bignum.from_bytes(em)
+  local s1 = bignum.mod_exp(bignum.mod(m, key.p), key.dp, key.p)
+  local s2 = bignum.mod_exp(bignum.mod(m, key.q), key.dq, key.q)
+  local h = bignum.mod_mul(key.qinv, bignum.mod_sub(s1, bignum.mod(s2, key.p), key.p), key.p)
+  return bignum.to_bytes(bignum.add(s2, bignum.mul(h, key.q)), k)
+end
+
+--- Signs an encoded block T (RSASSA-PKCS1-V1_5-SIGN, RFC 8017 section 8.2.1).
+--- @param key RsaPrivateKey
+--- @param t string
+--- @return string|nil signature
+--- @return string|nil err
+local function sign_block(key, t)
+  local k = bignum.byte_length(key.n)
+  local em, err = emsa_pkcs1_encode(t, k)
+  if em == nil then
+    return nil, err
+  end
+  return rsasp1(key, em, k)
+end
+
+--- Verifies a signature over an encoded block T (RSASSA-PKCS1-V1_5-VERIFY,
+--- RFC 8017 section 8.2.2). EM is recomputed and compared whole rather than
+--- parsed, so no padding or DigestInfo variant that was not produced by the
+--- encoding is accepted.
+--- @param key RsaPublicKey
+--- @param t string
+--- @param signature string
+--- @return boolean|nil ok
+--- @return string|nil err
+local function verify_block(key, t, signature)
+  local k = bignum.byte_length(key.n)
+  if type(signature) ~= "string" or #signature ~= k then
+    return nil, VERIFY_ERROR_LENGTH
+  end
+  local s = bignum.from_bytes(signature)
+  if bignum.compare(s, key.n) >= 0 then
+    return nil, VERIFY_ERROR_RANGE
+  end
+  local expected, err = emsa_pkcs1_encode(t, k)
+  if expected == nil then
+    return nil, err
+  end
+  if bignum.to_bytes(bignum.mod_exp(s, key.e, key.n), k) ~= expected then
+    return nil, VERIFY_ERROR_MISMATCH
+  end
+  return true
+end
+
+--- Signs `message` with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1), hashing it
+--- with `crypto.sha256` or `crypto.sha512`.
+---
+--- Signing is not constant-time: the modular exponentiations take time that
+--- depends on the private key, so it is not safe against an attacker who can
+--- time it. The signature is deterministic.
+--- @param key RsaPrivateKey
+--- @param message string
+--- @param hash "sha256"|"sha512"
+--- @return string|nil signature As long as the modulus
+--- @return string|nil err
+function rsa.sign_pkcs1(key, message, hash)
+  local t, err = message_info(hash, message)
+  if t == nil then
+    return nil, err
+  end
+  return sign_block(key, t)
+end
+
+--- Signs a digest computed elsewhere, which is how a SHA-1 signature is made.
+--- Same as `sign_pkcs1`, and not constant-time either.
+--- @param key RsaPrivateKey
+--- @param hash "sha1"|"sha256"|"sha512" The algorithm that produced `digest`
+--- @param digest string
+--- @return string|nil signature
+--- @return string|nil err
+function rsa.sign_digest_pkcs1(key, hash, digest)
+  local t, err = digest_info(hash, digest)
+  if t == nil then
+    return nil, err
+  end
+  return sign_block(key, t)
+end
+
+--- Signs `block` with only the EMSA-PKCS1-v1_5 framing, 0x00 || 0x01 || PS ||
+--- 0x00 || block with PS at least 8 bytes of 0xFF: no DigestInfo is added, so
+--- the caller supplies the whole T. Same as `sign_pkcs1`, and not constant-time either.
+--- @param key RsaPrivateKey
+--- @param block string
+--- @return string|nil signature
+--- @return string|nil err
+function rsa.sign_block_pkcs1(key, block)
+  if type(block) ~= "string" then
+    return nil, "rsa: block must be a string"
+  end
+  return sign_block(key, block)
+end
+
+--- Verifies an RSASSA-PKCS1-v1_5 signature over `message` (RFC 8017 section 8.2.2).
+--- @param key RsaPublicKey A public or private key
+--- @param message string
+--- @param signature string
+--- @param hash "sha256"|"sha512"
+--- @return boolean|nil ok true when valid, nil otherwise
+--- @return string|nil err
+function rsa.verify_pkcs1(key, message, signature, hash)
+  local t, err = message_info(hash, message)
+  if t == nil then
+    return nil, err
+  end
+  return verify_block(key, t, signature)
+end
+
+--- Verifies a signature over a digest computed elsewhere.
+--- @param key RsaPublicKey
+--- @param hash "sha1"|"sha256"|"sha512" The algorithm that produced `digest`
+--- @param digest string
+--- @param signature string
+--- @return boolean|nil ok
+--- @return string|nil err
+function rsa.verify_digest_pkcs1(key, hash, digest, signature)
+  local t, err = digest_info(hash, digest)
+  if t == nil then
+    return nil, err
+  end
+  return verify_block(key, t, signature)
+end
+
+--- Verifies a signature made by `sign_block_pkcs1`.
+--- @param key RsaPublicKey
+--- @param block string
+--- @param signature string
+--- @return boolean|nil ok
+--- @return string|nil err
+function rsa.verify_block_pkcs1(key, block, signature)
+  if type(block) ~= "string" then
+    return nil, "rsa: block must be a string"
+  end
+  return verify_block(key, block, signature)
 end
 
 -- DER

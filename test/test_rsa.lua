@@ -39,6 +39,164 @@ local CIPHERTEXT = bytes.from_hex(
     .. "4d955033bcf3f7ada7c72d1c3ee042a3917141e1db8b316d88278efb50b2739cef85549cea472f1f98bfbf707151c6e2"
     .. "04ccc50d1664159b5a527e1e15499a07439f20a728731ba49e66db831b9d9b3c"
 )
+--- Keys from `openssl genrsa` (OpenSSL 4.1.1) in each encoding, for sizes whose modulus does and does not
+--- start with a byte of 0x80 or more (so with and without a leading zero in its INTEGER):
+---   openssl rsa -traditional -outform DER                 (pkcs1)
+---   openssl pkcs8 -topk8 -nocrypt -outform DER            (pkcs8)
+---   openssl rsa -pubout -outform DER                      (spki)
+---   openssl rsa -RSAPublicKey_out -outform DER            (rsa_public)
+local VECTORS = {
+  {
+    bits = 512,
+    pkcs1 = bytes.from_hex(
+      "3082013b020100024100e28a1cdfff6a6c833c6969b88a4d0cf811bb0772bb4803013cce098e944b399d5f2827a45062"
+        .. "42f16f539039c0e8b27fb8347d343a5a3991f6f171db93213f0b020301000102403d32622a80ad17333c969d60a4bbbb"
+        .. "cd27bd067e0fe99c26316ed75614e95d5e8ba20defad720a7efb1aa7edd0ad309a96c956eb9dffa3e8fc143348ef5ad5"
+        .. "c1022100fb8fc0573ffc30a468e287d2e5f21fad4d3d383fd57f29c5af3f153d3745f19f022100e68957a8bfdc4c204a"
+        .. "ab4aadfd647379d0d2bf63602e707f5a5ca6ed36e67315022100c632fd5500e9be9d5ab1d857b6aa2c810b5107a76b9b"
+        .. "b41ab7b759119121ff7b022100a1dab34caac7443b37b163511ca235e0c497f1ff173c0387a62d7e94f5027eb102203b"
+        .. "8ab47508f5b784f7b0adb561036717d43380dcab87edb5c937ea5f0b622f75"
+    ),
+    pkcs8 = bytes.from_hex(
+      "30820155020100300d06092a864886f70d01010105000482013f3082013b020100024100e28a1cdfff6a6c833c6969b8"
+        .. "8a4d0cf811bb0772bb4803013cce098e944b399d5f2827a4506242f16f539039c0e8b27fb8347d343a5a3991f6f171db"
+        .. "93213f0b020301000102403d32622a80ad17333c969d60a4bbbbcd27bd067e0fe99c26316ed75614e95d5e8ba20defad"
+        .. "720a7efb1aa7edd0ad309a96c956eb9dffa3e8fc143348ef5ad5c1022100fb8fc0573ffc30a468e287d2e5f21fad4d3d"
+        .. "383fd57f29c5af3f153d3745f19f022100e68957a8bfdc4c204aab4aadfd647379d0d2bf63602e707f5a5ca6ed36e673"
+        .. "15022100c632fd5500e9be9d5ab1d857b6aa2c810b5107a76b9bb41ab7b759119121ff7b022100a1dab34caac7443b37"
+        .. "b163511ca235e0c497f1ff173c0387a62d7e94f5027eb102203b8ab47508f5b784f7b0adb561036717d43380dcab87ed"
+        .. "b5c937ea5f0b622f75"
+    ),
+    spki = bytes.from_hex(
+      "305c300d06092a864886f70d0101010500034b003048024100e28a1cdfff6a6c833c6969b88a4d0cf811bb0772bb4803"
+        .. "013cce098e944b399d5f2827a4506242f16f539039c0e8b27fb8347d343a5a3991f6f171db93213f0b0203010001"
+    ),
+    rsa_public = bytes.from_hex(
+      "3048024100e28a1cdfff6a6c833c6969b88a4d0cf811bb0772bb4803013cce098e944b399d5f2827a4506242f16f5390"
+        .. "39c0e8b27fb8347d343a5a3991f6f171db93213f0b0203010001"
+    ),
+  },
+  {
+    bits = 1017,
+    pkcs1 = bytes.from_hex(
+      "3082025802010002818001a602e2b9a53fab7648ffe0e3a13565e0e27117495a18447e376dcef72be42f9e607395fa2b"
+        .. "b4f55a3f0d668243dbbc489abd7bb9d2db5c4af95ad6b3261286aeef244294cb8e4a37a25227ca9cc5b547f11d380903"
+        .. "0aa0415555b64500c94d10b9f88a79868c4564d9c376ec03d68a8d290dd8119c77f7d0be124cfe389d25020301000102"
+        .. "818000f58af0487c31d39dfb5386926b961a35030c323467cb7eeec1698ee69a0f26f5cbc0f51e9e97a7ba5ebd794b8a"
+        .. "182c314277c5a9955a35151a89142b2097ded3c7c09707cada99b46846e8a576156f49338eda458d5436d0e8e44541d7"
+        .. "b9e3e1cec2ae410957c375f3c347f916c80d610ce5e3a529e2351368a58c5950707102401eacf3b4a48cce9ca12ccc01"
+        .. "9f902b806ddd99ed8e8666506c7c34788eb7da283c97e513c8e1c607c519b44ad9ecafeab61621a8f862bf53e9af4c20"
+        .. "583743db02400dc1d9fc2c0278dc2facd9185cd860eae0c5495ab8f3c134b386324e4b2f27f160d4ade5090ccd3e868a"
+        .. "19e38229306ccf59fc51d3c54261c006f401f545f2ff02400a225324e393cd123bc103e8a96144adda1df2a363898d35"
+        .. "969175f83a160d116beb3677d1ce9cd0a651f6991fe3acbe5ac776f94e8db8edacef07b44bd07e2f02400db441755651"
+        .. "d01b66d2842024bcd72ea26164c51ee09261f14388f13d2be85a26df35aaa5ed3eb73e466bab9a897557aee630d74261"
+        .. "89d2ddfb0f2eb429cdf902400d618bff1067f65b434733eccea076b09ceb2c5cfe346bf552816343fd1b6d7c241e1452"
+        .. "780180edea1d6cb997be4f366768c04e4b3fe576899fceafa8944553"
+    ),
+    pkcs8 = bytes.from_hex(
+      "30820272020100300d06092a864886f70d01010105000482025c3082025802010002818001a602e2b9a53fab7648ffe0"
+        .. "e3a13565e0e27117495a18447e376dcef72be42f9e607395fa2bb4f55a3f0d668243dbbc489abd7bb9d2db5c4af95ad6"
+        .. "b3261286aeef244294cb8e4a37a25227ca9cc5b547f11d3809030aa0415555b64500c94d10b9f88a79868c4564d9c376"
+        .. "ec03d68a8d290dd8119c77f7d0be124cfe389d25020301000102818000f58af0487c31d39dfb5386926b961a35030c32"
+        .. "3467cb7eeec1698ee69a0f26f5cbc0f51e9e97a7ba5ebd794b8a182c314277c5a9955a35151a89142b2097ded3c7c097"
+        .. "07cada99b46846e8a576156f49338eda458d5436d0e8e44541d7b9e3e1cec2ae410957c375f3c347f916c80d610ce5e3"
+        .. "a529e2351368a58c5950707102401eacf3b4a48cce9ca12ccc019f902b806ddd99ed8e8666506c7c34788eb7da283c97"
+        .. "e513c8e1c607c519b44ad9ecafeab61621a8f862bf53e9af4c20583743db02400dc1d9fc2c0278dc2facd9185cd860ea"
+        .. "e0c5495ab8f3c134b386324e4b2f27f160d4ade5090ccd3e868a19e38229306ccf59fc51d3c54261c006f401f545f2ff"
+        .. "02400a225324e393cd123bc103e8a96144adda1df2a363898d35969175f83a160d116beb3677d1ce9cd0a651f6991fe3"
+        .. "acbe5ac776f94e8db8edacef07b44bd07e2f02400db441755651d01b66d2842024bcd72ea26164c51ee09261f14388f1"
+        .. "3d2be85a26df35aaa5ed3eb73e466bab9a897557aee630d7426189d2ddfb0f2eb429cdf902400d618bff1067f65b4347"
+        .. "33eccea076b09ceb2c5cfe346bf552816343fd1b6d7c241e1452780180edea1d6cb997be4f366768c04e4b3fe576899f"
+        .. "ceafa8944553"
+    ),
+    spki = bytes.from_hex(
+      "30819e300d06092a864886f70d010101050003818c0030818802818001a602e2b9a53fab7648ffe0e3a13565e0e27117"
+        .. "495a18447e376dcef72be42f9e607395fa2bb4f55a3f0d668243dbbc489abd7bb9d2db5c4af95ad6b3261286aeef2442"
+        .. "94cb8e4a37a25227ca9cc5b547f11d3809030aa0415555b64500c94d10b9f88a79868c4564d9c376ec03d68a8d290dd8"
+        .. "119c77f7d0be124cfe389d250203010001"
+    ),
+    rsa_public = bytes.from_hex(
+      "30818802818001a602e2b9a53fab7648ffe0e3a13565e0e27117495a18447e376dcef72be42f9e607395fa2bb4f55a3f"
+        .. "0d668243dbbc489abd7bb9d2db5c4af95ad6b3261286aeef244294cb8e4a37a25227ca9cc5b547f11d3809030aa04155"
+        .. "55b64500c94d10b9f88a79868c4564d9c376ec03d68a8d290dd8119c77f7d0be124cfe389d250203010001"
+    ),
+  },
+  {
+    bits = 2048,
+    pkcs1 = bytes.from_hex(
+      "308204a302010002820101009dcfbce75df8a006cf37ac0fb919114bc7a47aa7454e28f3c0c9b6d462fdf38b343c1ace"
+        .. "4b889cda0340d6e2f8e92a9300bfb98a247a92ce8761ba17771be1d93dfc98561ddb89d3df3b033c48c68332ee4450f5"
+        .. "35543c8f94ca56e3dc6b76e185f85edaaa5b2a49c750dc00ded75ebdb766fad1977daeb9c7426642b823dce8336d260d"
+        .. "dc7b469450ddc3c6e7e6463ba7f7ce9f2ebdb9418f319557d2914b9f2b6420ffe95522c3aa783384448764fdbe7d2466"
+        .. "9937758ff811cb6a76878c5f6d96cd24632a0cdece4f76214637ba590474b481e3a32d509a51888afde51c53b50d2081"
+        .. "c803d5a346542d6c3ffef68e00ae4a3ab1e83a1cbc09bbb497c3713f020301000102820100180df1afdc99889ef117fd"
+        .. "d099b8b1f3b8972020fe05e7651c3642f985ab4ae3a58f21d0df1f903504f8eda844239a5b34ea8478038e71712c9e9f"
+        .. "547351db2f976cb8b5abb06a865288f6b9ca2804188fcbf70121635925d39ab1fae27eb8ecb05486f4d2b1b9b4ec3e2d"
+        .. "82ae74ea9a85699b82b61230bf5d9987e7d49496d7cab32fd382ecc8807776138fde886964a2974a1644aa4341736349"
+        .. "ba4c171a749ddfe59fd532d2ac38cfa38a3d33c56bb3a5f2275cde6c7d669852a506c1aa24e7fdfdec4c75ac8c77c08c"
+        .. "d11f23e5beee6d0f0528d76087bfdfe2932e15bb01d267eb3f515803d2af60f9ba4bcf8bbcf8f3d5b88a506075a39c0b"
+        .. "365f06743102818100cba9e918a09ae9f9569d587f184256022a48adf8e456fd36cfec57c850fc5f2a8f7d6eb14ae43e"
+        .. "30f51120cbf83a71ae97b92000f7d5aa48e40a9ae7e27638b98e1bf50c44690f08e1174018e43728d3d6df2bc63b3e5d"
+        .. "1a57af0420bcde360b5c12e916f8e2ecc629e86fd94f1f87ec9ef08b0373236ed4f9de08ea718033f102818100c65d6b"
+        .. "f72643efdd2f841ca896b3f84bbcdb3a15328ab77cdc2f2f8084e3e1053002f340ab6ac22e3d1d0db9cdc7c05d13f05e"
+        .. "9f15d9559a774d0e1c1c9a5b3b501304d4d3ae383911c6a17eaa37e65ccc683a247cfb1b0a0e6aa399f10c33b33d586e"
+        .. "0c37c47b5e1c989c4a5d512d09b0f57b24206a707bd7e912b00e20682f02818047491aa0971e8204d70f4df9766949a7"
+        .. "8a5b542188f2f5c068b8a5e5248ba157c94fb31df543bc8cf04a657b5f503d9849dcef59c7658f2be23de0088818af34"
+        .. "2b8c97920aa3e732496f14ed617bf91b64db4a7c21226bfe1b70d3f60d858dcf1e143467e907acae93de9abfaa553403"
+        .. "5b828075dda82a53fb7d7f0b685ce25102818100b303cc5396ece8a32c2685d67f6a9b417e8639bcb788085f5e361720"
+        .. "5ccd6a5d4c1edd78173a99533143ef072776855b7a8b0a59775653b2bac7875c4753e5d1794a30aa00fed12e6fa45a49"
+        .. "fd43c55929ff45b97831050de644c6b03ea14c670d8da882ce313b448b7a0e51ee353bf7eb031ec6539abb38887986ab"
+        .. "eb93c37102818077cb7536dbf700feabb514d33c120895b9f3575260643abf41dada1511508b30f357ffe422c417437f"
+        .. "d31f45369913efa6c1cc9b926ba60370f52a367670931aec34218dfcb4f369887f1bc7d2b3a894a9e99fe55b498f3f17"
+        .. "a333c5702a97c617748a23e9d2131825997db505c8c52242c52819bf72ee2bf73795583177a1b2"
+    ),
+    pkcs8 = bytes.from_hex(
+      "308204bd020100300d06092a864886f70d0101010500048204a7308204a302010002820101009dcfbce75df8a006cf37"
+        .. "ac0fb919114bc7a47aa7454e28f3c0c9b6d462fdf38b343c1ace4b889cda0340d6e2f8e92a9300bfb98a247a92ce8761"
+        .. "ba17771be1d93dfc98561ddb89d3df3b033c48c68332ee4450f535543c8f94ca56e3dc6b76e185f85edaaa5b2a49c750"
+        .. "dc00ded75ebdb766fad1977daeb9c7426642b823dce8336d260ddc7b469450ddc3c6e7e6463ba7f7ce9f2ebdb9418f31"
+        .. "9557d2914b9f2b6420ffe95522c3aa783384448764fdbe7d24669937758ff811cb6a76878c5f6d96cd24632a0cdece4f"
+        .. "76214637ba590474b481e3a32d509a51888afde51c53b50d2081c803d5a346542d6c3ffef68e00ae4a3ab1e83a1cbc09"
+        .. "bbb497c3713f020301000102820100180df1afdc99889ef117fdd099b8b1f3b8972020fe05e7651c3642f985ab4ae3a5"
+        .. "8f21d0df1f903504f8eda844239a5b34ea8478038e71712c9e9f547351db2f976cb8b5abb06a865288f6b9ca2804188f"
+        .. "cbf70121635925d39ab1fae27eb8ecb05486f4d2b1b9b4ec3e2d82ae74ea9a85699b82b61230bf5d9987e7d49496d7ca"
+        .. "b32fd382ecc8807776138fde886964a2974a1644aa4341736349ba4c171a749ddfe59fd532d2ac38cfa38a3d33c56bb3"
+        .. "a5f2275cde6c7d669852a506c1aa24e7fdfdec4c75ac8c77c08cd11f23e5beee6d0f0528d76087bfdfe2932e15bb01d2"
+        .. "67eb3f515803d2af60f9ba4bcf8bbcf8f3d5b88a506075a39c0b365f06743102818100cba9e918a09ae9f9569d587f18"
+        .. "4256022a48adf8e456fd36cfec57c850fc5f2a8f7d6eb14ae43e30f51120cbf83a71ae97b92000f7d5aa48e40a9ae7e2"
+        .. "7638b98e1bf50c44690f08e1174018e43728d3d6df2bc63b3e5d1a57af0420bcde360b5c12e916f8e2ecc629e86fd94f"
+        .. "1f87ec9ef08b0373236ed4f9de08ea718033f102818100c65d6bf72643efdd2f841ca896b3f84bbcdb3a15328ab77cdc"
+        .. "2f2f8084e3e1053002f340ab6ac22e3d1d0db9cdc7c05d13f05e9f15d9559a774d0e1c1c9a5b3b501304d4d3ae383911"
+        .. "c6a17eaa37e65ccc683a247cfb1b0a0e6aa399f10c33b33d586e0c37c47b5e1c989c4a5d512d09b0f57b24206a707bd7"
+        .. "e912b00e20682f02818047491aa0971e8204d70f4df9766949a78a5b542188f2f5c068b8a5e5248ba157c94fb31df543"
+        .. "bc8cf04a657b5f503d9849dcef59c7658f2be23de0088818af342b8c97920aa3e732496f14ed617bf91b64db4a7c2122"
+        .. "6bfe1b70d3f60d858dcf1e143467e907acae93de9abfaa5534035b828075dda82a53fb7d7f0b685ce25102818100b303"
+        .. "cc5396ece8a32c2685d67f6a9b417e8639bcb788085f5e3617205ccd6a5d4c1edd78173a99533143ef072776855b7a8b"
+        .. "0a59775653b2bac7875c4753e5d1794a30aa00fed12e6fa45a49fd43c55929ff45b97831050de644c6b03ea14c670d8d"
+        .. "a882ce313b448b7a0e51ee353bf7eb031ec6539abb38887986abeb93c37102818077cb7536dbf700feabb514d33c1208"
+        .. "95b9f3575260643abf41dada1511508b30f357ffe422c417437fd31f45369913efa6c1cc9b926ba60370f52a36767093"
+        .. "1aec34218dfcb4f369887f1bc7d2b3a894a9e99fe55b498f3f17a333c5702a97c617748a23e9d2131825997db505c8c5"
+        .. "2242c52819bf72ee2bf73795583177a1b2"
+    ),
+    spki = bytes.from_hex(
+      "30820122300d06092a864886f70d01010105000382010f003082010a02820101009dcfbce75df8a006cf37ac0fb91911"
+        .. "4bc7a47aa7454e28f3c0c9b6d462fdf38b343c1ace4b889cda0340d6e2f8e92a9300bfb98a247a92ce8761ba17771be1"
+        .. "d93dfc98561ddb89d3df3b033c48c68332ee4450f535543c8f94ca56e3dc6b76e185f85edaaa5b2a49c750dc00ded75e"
+        .. "bdb766fad1977daeb9c7426642b823dce8336d260ddc7b469450ddc3c6e7e6463ba7f7ce9f2ebdb9418f319557d2914b"
+        .. "9f2b6420ffe95522c3aa783384448764fdbe7d24669937758ff811cb6a76878c5f6d96cd24632a0cdece4f76214637ba"
+        .. "590474b481e3a32d509a51888afde51c53b50d2081c803d5a346542d6c3ffef68e00ae4a3ab1e83a1cbc09bbb497c371"
+        .. "3f0203010001"
+    ),
+    rsa_public = bytes.from_hex(
+      "3082010a02820101009dcfbce75df8a006cf37ac0fb919114bc7a47aa7454e28f3c0c9b6d462fdf38b343c1ace4b889c"
+        .. "da0340d6e2f8e92a9300bfb98a247a92ce8761ba17771be1d93dfc98561ddb89d3df3b033c48c68332ee4450f535543c"
+        .. "8f94ca56e3dc6b76e185f85edaaa5b2a49c750dc00ded75ebdb766fad1977daeb9c7426642b823dce8336d260ddc7b46"
+        .. "9450ddc3c6e7e6463ba7f7ce9f2ebdb9418f319557d2914b9f2b6420ffe95522c3aa783384448764fdbe7d2466993775"
+        .. "8ff811cb6a76878c5f6d96cd24632a0cdece4f76214637ba590474b481e3a32d509a51888afde51c53b50d2081c803d5"
+        .. "a346542d6c3ffef68e00ae4a3ab1e83a1cbc09bbb497c3713f0203010001"
+    ),
+  },
+}
 local MESSAGE = "0123456789abcdefFEDCBA9876543210"
 
 --- Signature vectors for PRIVATE_DER over MESSAGE, from OpenSSL 4.1.1 with the
@@ -219,6 +377,433 @@ local function selftest()
       and rsa.private_key_from_der("") == nil
   end)
 
+  print("\nRunning RSA DER decoding tests...")
+  local internal = rsa._internal
+  local der, der_integer, der_sequence = internal.der, internal.der_integer, internal.der_sequence
+  local one = bignum.one()
+  local ALGORITHM = "\48\13\6\9\42\134\72\134\247\13\1\1\1\5\0"
+
+  --- @param x BigNum
+  --- @param delta integer
+  --- @return BigNum
+  local function plus(x, delta)
+    return bignum.add(x, bignum.from_number(delta))
+  end
+
+  --- An RSAPrivateKey whose fields come from `key` unless `over` names them, as
+  --- a BigNum or as the raw body of the INTEGER.
+  --- @param over? table
+  --- @param version? string
+  --- @return string
+  local function pkcs1(over, version)
+    over = over or {}
+    local items = { der(0x02, version or "\0") }
+    for _, name in ipairs({ "n", "e", "d", "p", "q", "dp", "dq", "qinv" }) do
+      local value = over[name] or key[name]
+      items[#items + 1] = type(value) == "string" and der(0x02, value) or der_integer(value)
+    end
+    return der_sequence(items)
+  end
+
+  --- @param inner string
+  --- @param version? string
+  --- @param algorithm? string
+  --- @return string
+  local function pkcs8(inner, version, algorithm)
+    return der_sequence({ der(0x02, version or "\0"), algorithm or ALGORITHM, der(0x04, inner) })
+  end
+
+  local rsa_public_body = der_sequence({ der_integer(key.n), der_integer(key.e) })
+
+  --- @param algorithm? string
+  --- @param bits? string
+  --- @return string
+  local function spki(algorithm, bits)
+    return der_sequence({ algorithm or ALGORITHM, bits or der(0x03, "\0" .. rsa_public_body) })
+  end
+
+  --- True when `decode(input)` refuses with exactly `message`.
+  --- @param decode fun(s: string): any, string|nil
+  --- @param input string
+  --- @param message string
+  --- @return boolean
+  local function refuses(decode, input, message)
+    local value, err = decode(input)
+    if value ~= nil or err ~= message then
+      print("    got: " .. tostring(err))
+    end
+    return value == nil and err == message
+  end
+
+  --- @param a RsaPrivateKey
+  --- @param b RsaPrivateKey
+  --- @return boolean
+  local function same_key(a, b)
+    for _, name in ipairs({ "n", "e", "d", "p", "q", "dp", "dq", "qinv" }) do
+      if not bignum.equals(a[name], b[name]) then
+        return false
+      end
+    end
+    return true
+  end
+
+  for _, vector in ipairs(VECTORS) do
+    local label = vector.bits .. "-bit OpenSSL key: "
+    local private = rsa.private_key_from_der(vector.pkcs1)
+    check(label .. "RSAPrivateKey decodes and re-encodes byte for byte", function()
+      return private ~= nil and rsa.private_key_der(private) == vector.pkcs1
+    end)
+    check(label .. "PKCS #8 decodes to the same key", function()
+      local wrapped = rsa.private_key_from_pkcs8_der(vector.pkcs8)
+      return private ~= nil and wrapped ~= nil and same_key(private, wrapped)
+    end)
+    check(label .. "SubjectPublicKeyInfo decodes and matches the private key", function()
+      local public = rsa.public_key_from_der(vector.spki)
+      return private ~= nil
+        and public ~= nil
+        and bignum.equals(public.n, private.n)
+        and bignum.equals(public.e, private.e)
+        and rsa.public_key_der(public) == vector.spki
+    end)
+    check(label .. "RSAPublicKey decodes to the same values", function()
+      local public = rsa.public_key_from_pkcs1_der(vector.rsa_public)
+      local from_spki = rsa.public_key_from_der(vector.spki)
+      return public ~= nil
+        and from_spki ~= nil
+        and bignum.equals(public.n, from_spki.n)
+        and bignum.equals(public.e, from_spki.e)
+    end)
+  end
+
+  check("the 1024-bit key's SubjectPublicKeyInfo decodes", function()
+    local public = rsa.public_key_from_der(PUBLIC_DER)
+    return public ~= nil and bignum.equals(public.n, key.n) and bignum.equals(public.e, key.e)
+  end)
+  check("decode(encode(key)) is the key for freshly generated keys", function()
+    for _ = 1, 3 do
+      local fresh = rsa.generate(512)
+      local again = rsa.private_key_from_der(rsa.private_key_der(fresh))
+      local wrapped = rsa.private_key_from_pkcs8_der(pkcs8(rsa.private_key_der(fresh)))
+      local public = rsa.public_key_from_der(rsa.public_key_der(fresh))
+      if
+        again == nil
+        or wrapped == nil
+        or public == nil
+        or not same_key(again, fresh)
+        or not same_key(wrapped, fresh)
+        or not bignum.equals(public.n, fresh.n)
+        or not bignum.equals(public.e, fresh.e)
+      then
+        return false
+      end
+    end
+    return true
+  end)
+
+  print("\nRunning RSA DER decoding rejection tests...")
+  local from_pkcs1, from_pkcs8, from_spki, from_public =
+    rsa.private_key_from_der, rsa.private_key_from_pkcs8_der, rsa.public_key_from_der, rsa.public_key_from_pkcs1_der
+  check("a built RSAPrivateKey is accepted", from_pkcs1(pkcs1()) ~= nil)
+  check("a built PrivateKeyInfo is accepted", from_pkcs8(pkcs8(pkcs1())) ~= nil)
+  check("a built SubjectPublicKeyInfo is accepted", from_spki(spki()) ~= nil)
+  check("a zero byte before 0x80 is the minimal INTEGER", function()
+    local public = from_public(der_sequence({ der(0x02, "\0\128\1"), der_integer(bignum.from_number(3)) }))
+    return public ~= nil and bignum.equals(public.n, bignum.from_number(32769))
+  end)
+
+  -- Wrong tags
+  check(
+    "reject: an RSAPrivateKey that is not a SEQUENCE",
+    refuses(from_pkcs1, "\49" .. PRIVATE_DER:sub(2), "rsa: unexpected DER tag")
+  )
+  check(
+    "reject: a version that is not an INTEGER",
+    refuses(from_pkcs1, der_sequence({ der(0x04, "\0") }), "rsa: unexpected DER tag")
+  )
+  check(
+    "reject: a SubjectPublicKeyInfo whose key is not a BIT STRING",
+    refuses(from_spki, spki(nil, der(0x04, "\0" .. rsa_public_body)), "rsa: unexpected DER tag")
+  )
+  check(
+    "reject: a PrivateKeyInfo whose key is not an OCTET STRING",
+    refuses(from_pkcs8, der_sequence({ der(0x02, "\0"), ALGORITHM, der(0x03, "\0") }), "rsa: unexpected DER tag")
+  )
+  check(
+    "reject: an RSAPublicKey that is not a SEQUENCE",
+    refuses(from_public, "\49" .. rsa_public_body:sub(2), "rsa: unexpected DER tag")
+  )
+
+  -- Length forms (X.690 section 10.1)
+  check(
+    "reject: an indefinite length",
+    refuses(from_pkcs1, "\48\128" .. PRIVATE_DER:sub(5) .. "\0\0", "rsa: DER length is indefinite")
+  )
+  check(
+    "reject: a long form for a length below 128",
+    refuses(from_public, "\48\129\6\2\1\5\2\1\3", "rsa: DER length is not minimal")
+  )
+  check(
+    "reject: a long-form length with a leading zero byte",
+    refuses(from_pkcs1, "\48\130\0\200" .. PRIVATE_DER:sub(5), "rsa: DER length has a leading zero byte")
+  )
+  check(
+    "reject: a length of more than four bytes",
+    refuses(from_pkcs1, "\48\133\0\0\0\2\93" .. PRIVATE_DER:sub(5), "rsa: DER length is too long")
+  )
+  check("reject: a long form for a length below 128 inside the key", function()
+    local seq = der_sequence({ "\2\129\1\0" })
+    return refuses(from_pkcs1, seq, "rsa: DER length is not minimal")
+  end)
+
+  -- INTEGER encoding (X.690 section 8.3)
+  check("reject: an empty INTEGER", refuses(from_pkcs1, pkcs1({ n = "" }), "rsa: INTEGER is empty"))
+  check("reject: a negative INTEGER", refuses(from_pkcs1, pkcs1({ e = "\255" }), "rsa: INTEGER is negative"))
+  check(
+    "reject: a negative modulus",
+    refuses(from_pkcs1, pkcs1({ n = "\128" .. bignum.to_bytes(key.n):sub(2) }), "rsa: INTEGER is negative")
+  )
+  check(
+    "reject: an INTEGER with a redundant leading zero",
+    refuses(from_pkcs1, pkcs1({ e = "\0\1\0\1" }), "rsa: INTEGER is not minimal")
+  )
+  check("reject: a zero byte before 0x7f", refuses(from_pkcs1, pkcs1({ e = "\0\127" }), "rsa: INTEGER is not minimal"))
+  check("reject: a negative version", refuses(from_pkcs1, pkcs1(nil, "\255"), "rsa: INTEGER is negative"))
+
+  -- Trailing bytes
+  check(
+    "reject: bytes after an RSAPrivateKey",
+    refuses(from_pkcs1, PRIVATE_DER .. "\0", "rsa: trailing bytes after the DER element")
+  )
+  check(
+    "reject: bytes after a SubjectPublicKeyInfo",
+    refuses(from_spki, PUBLIC_DER .. "\0", "rsa: trailing bytes after the DER element")
+  )
+  check("reject: an extra INTEGER after the last field", function()
+    local items = pkcs1()
+    local body = items:sub(5) .. der_integer(one)
+    return refuses(from_pkcs1, der_sequence({ body }), "rsa: unexpected data after the last field")
+  end)
+  check(
+    "reject: an RSAPublicKey with a third value",
+    refuses(
+      from_public,
+      der_sequence({ der_integer(key.n), der_integer(key.e), der_integer(one) }),
+      "rsa: unexpected data after the last field"
+    )
+  )
+  check(
+    "reject: data after the BIT STRING of a SubjectPublicKeyInfo",
+    refuses(
+      from_spki,
+      der_sequence({ ALGORITHM, der(0x03, "\0" .. rsa_public_body), "\5\0" }),
+      "rsa: unexpected data after the public key"
+    )
+  )
+  check(
+    "reject: data after the key of a PrivateKeyInfo",
+    refuses(
+      from_pkcs8,
+      der_sequence({ der(0x02, "\0"), ALGORITHM, der(0x04, pkcs1()), "\160\0" }),
+      "rsa: unexpected data after the private key"
+    )
+  )
+
+  -- AlgorithmIdentifier
+  check(
+    "reject: an algorithm that is not rsaEncryption",
+    refuses(from_spki, spki("\48\13\6\9\42\134\72\134\247\13\1\1\5\5\0"), "rsa: the algorithm is not rsaEncryption")
+  )
+  check("reject: an algorithm OID that is not an OID", refuses(from_spki, spki("\48\2\5\0"), "rsa: unexpected DER tag"))
+  check(
+    "reject: a PrivateKeyInfo algorithm that is not rsaEncryption",
+    refuses(
+      from_pkcs8,
+      pkcs8(pkcs1(), nil, "\48\11\6\7\42\134\72\206\61\2\1\5\0"),
+      "rsa: the algorithm is not rsaEncryption"
+    )
+  )
+  check(
+    "reject: parameters that are not NULL",
+    refuses(from_spki, spki("\48\13\6\9\42\134\72\134\247\13\1\1\1\4\0"), "rsa: the algorithm parameters are not NULL")
+  )
+  check(
+    "reject: a NULL that has contents",
+    refuses(
+      from_spki,
+      spki("\48\14\6\9\42\134\72\134\247\13\1\1\1\5\1\0"),
+      "rsa: the algorithm parameters are not NULL"
+    )
+  )
+  check(
+    "reject: absent parameters",
+    refuses(from_spki, spki("\48\11\6\9\42\134\72\134\247\13\1\1\1"), "rsa: the algorithm parameters are not NULL")
+  )
+  check(
+    "reject: bytes after the NULL parameters",
+    refuses(
+      from_spki,
+      spki("\48\15\6\9\42\134\72\134\247\13\1\1\1\5\0\5\0"),
+      "rsa: the algorithm parameters are not NULL"
+    )
+  )
+  check(
+    "reject: a BIT STRING with unused bits",
+    refuses(from_spki, spki(nil, der(0x03, "\1" .. rsa_public_body)), "rsa: the BIT STRING has unused bits")
+  )
+
+  -- Versions
+  check(
+    "reject: RSAPrivateKey version 1 (multi-prime)",
+    refuses(from_pkcs1, pkcs1(nil, "\1"), "rsa: only version 0 (two-prime) RSAPrivateKey is supported")
+  )
+  check(
+    "reject: PrivateKeyInfo version 1",
+    refuses(from_pkcs8, pkcs8(pkcs1(), "\1"), "rsa: only version 0 PrivateKeyInfo is supported")
+  )
+
+  -- Key consistency (RFC 8017 section 3.2)
+  check(
+    "reject: a prime below 3",
+    refuses(from_pkcs1, pkcs1({ p = "\2", q = "\7", n = "\14" }), "rsa: a prime is below 3")
+  )
+  check("reject: n that is not p * q", refuses(from_pkcs1, pkcs1({ n = plus(key.n, 2) }), "rsa: n is not p * q"))
+  check(
+    "reject: an even modulus",
+    refuses(from_pkcs1, pkcs1({ p = "\4", q = "\5", n = "\20", e = "\3" }), "rsa: the modulus is even")
+  )
+  check(
+    "reject: a public exponent below 3",
+    refuses(
+      from_pkcs1,
+      pkcs1({ p = "\5", q = "\7", n = "\35", e = "\1" }),
+      "rsa: the public exponent is outside [3, n - 1]"
+    )
+  )
+  check(
+    "reject: a public exponent not below n",
+    refuses(
+      from_pkcs1,
+      pkcs1({ p = "\5", q = "\7", n = "\35", e = "\35" }),
+      "rsa: the public exponent is outside [3, n - 1]"
+    )
+  )
+  check(
+    "reject: qinv that is not below p",
+    refuses(from_pkcs1, pkcs1({ qinv = bignum.add(key.qinv, key.p) }), "rsa: qinv is not below p")
+  )
+  check(
+    "reject: a zero modulus in an RSAPublicKey",
+    refuses(from_public, "\48\6\2\1\0\2\1\3", "rsa: the public exponent is outside [3, n - 1]")
+  )
+  check(
+    "reject: a zero modulus in a SubjectPublicKeyInfo",
+    refuses(from_spki, spki(nil, der(0x03, "\0\48\6\2\1\0\2\1\3")), "rsa: the public exponent is outside [3, n - 1]")
+  )
+  check(
+    "reject: dp that is not d mod (p - 1)",
+    refuses(from_pkcs1, pkcs1({ dp = plus(key.dp, 1) }), "rsa: dp is not d mod (p - 1)")
+  )
+  check(
+    "reject: dq that is not d mod (q - 1)",
+    refuses(from_pkcs1, pkcs1({ dq = plus(key.dq, 1) }), "rsa: dq is not d mod (q - 1)")
+  )
+  check(
+    "reject: qinv that is not q^-1 mod p",
+    refuses(from_pkcs1, pkcs1({ qinv = plus(key.qinv, 1) }), "rsa: qinv is not the inverse of q modulo p")
+  )
+  check("reject: d with e * d not 1 modulo p - 1", function()
+    local d = plus(key.d, 1)
+    local p1, q1 = bignum.sub(key.p, one), bignum.sub(key.q, one)
+    return refuses(
+      from_pkcs1,
+      pkcs1({ d = d, dp = bignum.mod(d, p1), dq = bignum.mod(d, q1) }),
+      "rsa: e * d is not 1 modulo p - 1"
+    )
+  end)
+  check("reject: d with e * d not 1 modulo q - 1", function()
+    local p1, q1 = bignum.sub(key.p, one), bignum.sub(key.q, one)
+    local d = bignum.add(key.d, p1)
+    return refuses(
+      from_pkcs1,
+      pkcs1({ d = d, dp = bignum.mod(d, p1), dq = bignum.mod(d, q1) }),
+      "rsa: e * d is not 1 modulo q - 1"
+    )
+  end)
+  check(
+    "reject: an inconsistent key inside a PrivateKeyInfo",
+    refuses(from_pkcs8, pkcs8(pkcs1({ n = plus(key.n, 2) })), "rsa: n is not p * q")
+  )
+  check(
+    "reject: an RSAPublicKey with an even modulus",
+    refuses(
+      from_public,
+      der_sequence({ der_integer(bignum.from_number(20)), der_integer(bignum.from_number(3)) }),
+      "rsa: the modulus is even"
+    )
+  )
+  check(
+    "reject: an RSAPublicKey with an exponent of 1",
+    refuses(
+      from_public,
+      der_sequence({ der_integer(key.n), der_integer(one) }),
+      "rsa: the public exponent is outside [3, n - 1]"
+    )
+  )
+
+  -- Truncation
+  check(
+    "reject: an RSAPrivateKey missing its last byte",
+    refuses(from_pkcs1, PRIVATE_DER:sub(1, -2), "rsa: DER is truncated")
+  )
+  check("reject: an empty input", refuses(from_pkcs1, "", "rsa: DER is truncated"))
+  check("reject: a tag with no length", refuses(from_pkcs1, "\48", "rsa: DER is truncated"))
+  check("reject: a long-form length cut short", refuses(from_pkcs1, "\48\130\2", "rsa: DER is truncated"))
+  check(
+    "reject: a SubjectPublicKeyInfo missing its last byte",
+    refuses(from_spki, PUBLIC_DER:sub(1, -2), "rsa: DER is truncated")
+  )
+  check(
+    "reject: a sequence with too few fields",
+    refuses(from_pkcs1, der_sequence({ der_integer(bignum.zero()), der_integer(key.n) }), "rsa: DER is truncated")
+  )
+  check("reject: input that is not a string", function()
+    --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test
+    local value, err = rsa.private_key_from_der(nil)
+    return value == nil and err == "rsa: DER must be a string"
+  end)
+
+  check("no small DER shape makes a decoder raise", function()
+    local shapes = { "\0", "\1", "\2", "\3", "\255", "" }
+    local names = { "n", "e", "d", "p", "q", "dp", "dq", "qinv" }
+    local inputs = {}
+    for _, a in ipairs(shapes) do
+      for _, b in ipairs(shapes) do
+        local pair = der_sequence({ der(0x02, a), der(0x02, b) })
+        inputs[#inputs + 1] = pair
+        inputs[#inputs + 1] = spki(nil, der(0x03, "\0" .. pair))
+      end
+    end
+    for _, name in ipairs(names) do
+      for _, a in ipairs(shapes) do
+        inputs[#inputs + 1] = pkcs1({ [name] = a })
+        inputs[#inputs + 1] = pkcs8(pkcs1({ [name] = a }))
+        local all = {}
+        for _, other in ipairs(names) do
+          all[other] = a
+        end
+        inputs[#inputs + 1] = pkcs1(all)
+      end
+    end
+    for _, input in ipairs(inputs) do
+      for _, decode in ipairs({ from_pkcs1, from_pkcs8, from_spki, from_public }) do
+        if not pcall(decode, input) then
+          return false
+        end
+      end
+    end
+    return true
+  end)
+
   print("\nRunning RSA key generation tests...")
   local steps = 0
   local started = os.clock()
@@ -228,7 +813,6 @@ local function selftest()
     end,
   })
   print(string.format("  (a 1024-bit key in %.2f s)", os.clock() - started))
-  local one = bignum.one()
   check("the modulus is 1024 bits", bignum.bit_length(generated.n) == 1024)
   check("the primes multiply to it", bignum.equals(bignum.mul(generated.p, generated.q), generated.n))
   check("the public exponent is 65537", bignum.equals(generated.e, bignum.from_number(65537)))
@@ -413,7 +997,6 @@ local function selftest()
   end)
 
   print("\nRunning RSA internal tests...")
-  local internal = rsa._internal
   check("modular inverse", function()
     local inv = internal.mod_inverse(bignum.from_number(3), bignum.from_number(11))
     return inv ~= nil and bignum.equals(inv, bignum.from_number(4))

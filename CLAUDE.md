@@ -9,6 +9,7 @@ lua-crypto/
 │   ├── sha256.lua            # SHA-256 + HMAC-SHA256
 │   ├── sha512.lua            # SHA-512 + HMAC-SHA512
 │   ├── md5.lua               # MD5 + HMAC-MD5, RFC 1321 / RFC 2104 (always pure Lua; interoperability only)
+│   ├── sha1.lua              # SHA-1 + HMAC-SHA1 (collision-broken; interoperability only)
 │   ├── blake2.lua            # BLAKE2s / BLAKE2b + HMAC
 │   ├── chacha20.lua          # ChaCha20 stream cipher (RFC 8439)
 │   ├── chacha20_poly1305.lua # ChaCha20-Poly1305 AEAD (RFC 8439)
@@ -160,7 +161,7 @@ binding is unavailable or lacks the required feature. Enable via
 
 Routing is deliberate and hardwired, not runtime-probed:
 
-- **Hashing and AEAD** (SHA-256/512, BLAKE2, ChaCha20, ChaCha20-Poly1305,
+- **Hashing and AEAD** (SHA-256/512, SHA-1, BLAKE2, ChaCha20, ChaCha20-Poly1305,
   AES-GCM) → OpenSSL-preferred, pure-Lua fallback. Standalone `poly1305` is not
   among them and is never accelerated.
 - **aes_ccm** → the mode is always Lua; only the AES block is routed, through

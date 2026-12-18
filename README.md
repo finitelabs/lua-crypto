@@ -25,6 +25,7 @@ Control4 DriverWorks.
 | --- | --- | --- |
 | Hash | SHA-256, SHA-512 (+ HMAC) | `crypto.sha256`, `crypto.sha512` |
 | Hash | BLAKE2s, BLAKE2b (+ HMAC) | `crypto.blake2` |
+| Hash | MD5 (RFC 1321) + HMAC-MD5 (RFC 2104); for interoperability only, collision-broken | `crypto.md5` |
 | AEAD | ChaCha20-Poly1305 | `crypto.chacha20_poly1305` |
 | AEAD | AES-GCM | `crypto.aes_gcm` |
 | AEAD | AES-CCM (RFC 3610, NIST SP 800-38C) | `crypto.aes_ccm` |
@@ -190,6 +191,10 @@ local digest = crypto.sha512.sha512_hex("hello world")
 
 -- HMAC
 local tag = crypto.sha256.hmac_sha256_hex(key, message)
+
+-- MD5 is collision-broken: use it only where an existing protocol or format requires it
+local legacy = crypto.md5.md5_hex("hello world")
+local legacy_tag = crypto.md5.hmac_md5_hex(key, message)
 
 -- AEAD: encrypt returns ciphertext..tag; decrypt returns plaintext or nil
 local sealed = crypto.chacha20_poly1305.encrypt(key, nonce, plaintext, aad)

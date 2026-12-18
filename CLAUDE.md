@@ -8,6 +8,7 @@ lua-crypto/
 │   ├── init.lua              # Module aggregator; exports primitives, use_openssl(), version()
 │   ├── sha256.lua            # SHA-256 + HMAC-SHA256
 │   ├── sha512.lua            # SHA-512 + HMAC-SHA512
+│   ├── md5.lua               # MD5 + HMAC-MD5, RFC 1321 / RFC 2104 (always pure Lua; interoperability only)
 │   ├── blake2.lua            # BLAKE2s / BLAKE2b + HMAC
 │   ├── chacha20.lua          # ChaCha20 stream cipher (RFC 8439)
 │   ├── chacha20_poly1305.lua # ChaCha20-Poly1305 AEAD (RFC 8439)
@@ -169,6 +170,10 @@ Routing is deliberate and hardwired, not runtime-probed:
   call per block. The binding's own `aes-128-ccm` is not used: on 0.8.5 it cannot
   set the message length, and without AAD it returns no tag (measured on a
   controller 2026-11-03).
+- **md5** → **always pure Lua.** SHA-256/512 route through `openssl.digest`, but
+  md5 has no route because it has not been verified against a real lua-openssl
+  binding (including whether a FIPS-configured OpenSSL refuses MD5). MD5 is
+  collision-broken and kept for interoperability, so speed is not a goal.
 - **x25519 / x448** → **always pure Lua.** The shipped `lua-openssl` builds
   (e.g. Control4 DriverWorks, lua-openssl 0.8.x) can import Curve25519/448 keys
   but cannot perform the raw scalar-multiplication/derive operations — a naive

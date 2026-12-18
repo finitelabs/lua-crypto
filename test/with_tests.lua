@@ -10,6 +10,7 @@ local openssl_wrapper = crypto.openssl_wrapper
 local SELFTESTS = {
   { "sha256", (require("test_sha256")) },
   { "sha512", (require("test_sha512")) },
+  { "md5", (require("test_md5")) },
   { "blake2", (require("test_blake2")) },
   { "chacha20", (require("test_chacha20")) },
   { "chacha20_poly1305", (require("test_chacha20_poly1305")) },
@@ -35,6 +36,7 @@ local SELFTESTS = {
 local BENCHMARKS = {
   (require("bench_sha256")),
   (require("bench_sha512")),
+  (require("bench_md5")),
   (require("bench_blake2")),
   (require("bench_chacha20")),
   (require("bench_chacha20_poly1305")),

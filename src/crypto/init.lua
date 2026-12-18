@@ -1,6 +1,6 @@
 --- @module "crypto"
 --- Portable cryptographic primitives for Lua with optional OpenSSL acceleration.
---- Pure-Lua implementations of hashing (SHA-256/512, BLAKE2), AEAD ciphers
+--- Pure-Lua implementations of hashing (SHA-256/512, BLAKE2, and MD5 for interoperability), AEAD ciphers
 --- (ChaCha20-Poly1305, AES-GCM, AES-CCM), the Poly1305 MAC, HKDF and PBKDF2 key
 --- derivation, Curve25519/448 Diffie-Hellman, Ed25519 signatures, SRP-6a, NIST
 --- P-256 group arithmetic, ECDSA, SPAKE2+ and RSA key generation, decryption and signatures. Runs on Lua 5.1, 5.2, 5.3, 5.4, 5.5, and
@@ -36,6 +36,8 @@ local crypto = {
   sha256 = require("crypto.sha256"),
   --- @type crypto.sha512
   sha512 = require("crypto.sha512"),
+  --- @type crypto.md5
+  md5 = require("crypto.md5"),
   --- @type crypto.blake2
   blake2 = require("crypto.blake2"),
 

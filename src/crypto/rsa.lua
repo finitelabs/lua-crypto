@@ -517,12 +517,13 @@ local function der_sequence(items)
   return der(0x30, table_concat(items))
 end
 
--- AlgorithmIdentifier for rsaEncryption (1.2.840.113549.1.1.1) with NULL parameters.
-local RSA_ENCRYPTION = der_sequence({ "\6\9\42\134\72\134\247\13\1\1\1", "\5\0" })
+-- rsaEncryption (1.2.840.113549.1.1.1), whose AlgorithmIdentifier carries NULL parameters.
+local RSA_ENCRYPTION_OID = "\42\134\72\134\247\13\1\1\1"
+local RSA_ENCRYPTION = der_sequence({ der(0x06, RSA_ENCRYPTION_OID), "\5\0" })
 
 --- The public key as a DER SubjectPublicKeyInfo (RFC 5280), the body of a
 --- "BEGIN PUBLIC KEY" PEM.
---- @param key RsaPrivateKey
+--- @param key RsaPublicKey|RsaPrivateKey
 --- @return string der
 function rsa.public_key_der(key)
   local public = der_sequence({ der_integer(key.n), der_integer(key.e) })
@@ -547,84 +548,336 @@ function rsa.private_key_der(key)
   })
 end
 
---- Reads one DER element at `pos`.
+--- Reads one DER element at `pos` under X.690 section 10.1: a definite length in
+--- its shortest form. Only single-byte tags are used by the structures here, so a
+--- high-tag-number first byte is left to the caller's tag comparison to reject.
 --- @param s string
 --- @param pos integer
 --- @return integer|nil tag
 --- @return string|nil body
 --- @return integer|nil next_pos
+--- @return string|nil err
 local function der_read(s, pos)
   local tag, first = string_byte(s, pos, pos + 1)
   if tag == nil or first == nil then
-    return nil
+    return nil, nil, nil, "rsa: DER is truncated"
   end
   local length, start = first, pos + 2
   if first >= 0x80 then
     local count = first - 0x80
-    if count < 1 or count > 2 then
-      return nil
+    if count == 0 then
+      return nil, nil, nil, "rsa: DER length is indefinite"
+    elseif count > 4 then
+      return nil, nil, nil, "rsa: DER length is too long"
     end
     length = 0
     for i = 1, count do
       local b = string_byte(s, pos + 1 + i)
       if b == nil then
-        return nil
+        return nil, nil, nil, "rsa: DER is truncated"
+      end
+      if i == 1 and b == 0 then
+        return nil, nil, nil, "rsa: DER length has a leading zero byte"
       end
       length = length * 256 + b
+    end
+    if length < 128 then
+      return nil, nil, nil, "rsa: DER length is not minimal"
     end
     start = pos + 2 + count
   end
   local stop = start + length - 1
   if stop > #s then
-    return nil
+    return nil, nil, nil, "rsa: DER is truncated"
   end
   return tag, string_sub(s, start, stop), stop + 1
 end
 
---- Reads a DER RSAPrivateKey written by `private_key_der` or another encoder
---- (`openssl rsa -traditional -outform DER`).
+--- Reads the one element that makes up all of `s`.
+--- @param s string
+--- @param expected integer The required tag
+--- @return string|nil body
+--- @return string|nil err
+local function der_only(s, expected)
+  if type(s) ~= "string" then
+    return nil, "rsa: DER must be a string"
+  end
+  local tag, body, after, err = der_read(s, 1)
+  if tag == nil then
+    return nil, err
+  elseif tag ~= expected then
+    return nil, "rsa: unexpected DER tag"
+  elseif after ~= #s + 1 then
+    return nil, "rsa: trailing bytes after the DER element"
+  end
+  return body
+end
+
+--- Reads an element of a constructed body and requires its tag.
+--- @param body string
+--- @param pos integer
+--- @param expected integer
+--- @return string|nil contents
+--- @return integer|nil next_pos
+--- @return string|nil err
+local function der_next(body, pos, expected)
+  local tag, contents, after, err = der_read(body, pos)
+  if tag == nil then
+    return nil, nil, err
+  elseif tag ~= expected then
+    return nil, nil, "rsa: unexpected DER tag"
+  end
+  return contents, after
+end
+
+--- Reads a non-negative INTEGER in its minimal encoding (X.690 section 8.3.2).
+--- @param body string
+--- @param pos integer
+--- @return BigNum|nil value
+--- @return integer|nil next_pos
+--- @return string|nil err
+local function der_next_integer(body, pos)
+  local contents, after, err = der_next(body, pos, 0x02)
+  if contents == nil then
+    return nil, nil, err
+  elseif contents == "" then
+    return nil, nil, "rsa: INTEGER is empty"
+  end
+  local first, second = string_byte(contents, 1, 2)
+  if first >= 0x80 then
+    return nil, nil, "rsa: INTEGER is negative"
+  elseif first == 0 and second ~= nil and second < 0x80 then
+    return nil, nil, "rsa: INTEGER is not minimal"
+  end
+  return bignum.from_bytes(contents), after
+end
+
+--- Reads `count` consecutive INTEGERs that fill `body`.
+--- @param body string
+--- @param count integer
+--- @return BigNum[]|nil values
+--- @return string|nil err
+local function der_integers(body, count)
+  local values = {}
+  local pos = 1
+  for i = 1, count do
+    local value, after, err = der_next_integer(body, pos)
+    if value == nil then
+      return nil, err
+    end
+    --- @cast after integer
+    values[i] = value
+    pos = after
+  end
+  if pos ~= #body + 1 then
+    return nil, "rsa: unexpected data after the last field"
+  end
+  return values
+end
+
+--- Requires the contents of an AlgorithmIdentifier to be rsaEncryption with
+--- NULL parameters (RFC 3279 section 2.3.1 says the parameters must be NULL).
+--- @param algorithm string
+--- @return string|nil err
+local function check_rsa_algorithm(algorithm)
+  local oid, after, err = der_next(algorithm, 1, 0x06)
+  if oid == nil then
+    return err
+  elseif oid ~= RSA_ENCRYPTION_OID then
+    return "rsa: the algorithm is not rsaEncryption"
+  end
+  --- @cast after integer
+  local parameters, stop = der_next(algorithm, after, 0x05)
+  if parameters ~= "" or stop ~= #algorithm + 1 then
+    return "rsa: the algorithm parameters are not NULL"
+  end
+  return nil
+end
+
+--- The checks RFC 8017 section 3.1 puts on a public key.
+--- @param n BigNum
+--- @param e BigNum
+--- @return string|nil err
+local function check_public(n, e)
+  if n[1] % 2 == 0 then
+    return "rsa: the modulus is even"
+  elseif bignum.compare(e, bignum.from_number(3)) < 0 or bignum.compare(e, n) >= 0 then
+    return "rsa: the public exponent is outside [3, n - 1]"
+  end
+  return nil
+end
+
+--- An RSA public key, as `crypto.bignum` values.
+--- @class RsaPublicKey
+--- @field n BigNum Modulus
+--- @field e BigNum Public exponent
+
+--- Reads a DER RSAPublicKey (RFC 8017 appendix A.1.1), the body of a
+--- "BEGIN RSA PUBLIC KEY" PEM.
+--- @param s string
+--- @return RsaPublicKey|nil key
+--- @return string|nil err
+function rsa.public_key_from_pkcs1_der(s)
+  local body, err = der_only(s, 0x30)
+  if body == nil then
+    return nil, err
+  end
+  local values
+  values, err = der_integers(body, 2)
+  if values == nil then
+    return nil, err
+  end
+  err = check_public(values[1], values[2])
+  if err then
+    return nil, err
+  end
+  return { n = values[1], e = values[2] }
+end
+
+--- Reads a DER SubjectPublicKeyInfo for rsaEncryption (RFC 5280 section 4.1.2.7,
+--- RFC 3279 section 2.3.1), the body of a "BEGIN PUBLIC KEY" PEM.
+--- @param s string
+--- @return RsaPublicKey|nil key
+--- @return string|nil err
+function rsa.public_key_from_der(s)
+  local body, err = der_only(s, 0x30)
+  if body == nil then
+    return nil, err
+  end
+  local algorithm, pos
+  algorithm, pos, err = der_next(body, 1, 0x30)
+  if algorithm == nil then
+    return nil, err
+  end
+  --- @cast pos integer
+  err = check_rsa_algorithm(algorithm)
+  if err then
+    return nil, err
+  end
+  local bits
+  bits, pos, err = der_next(body, pos, 0x03)
+  if bits == nil then
+    return nil, err
+  end
+  --- @cast pos integer
+  if pos ~= #body + 1 then
+    return nil, "rsa: unexpected data after the public key"
+  elseif string_byte(bits, 1) ~= 0 then
+    return nil, "rsa: the BIT STRING has unused bits"
+  end
+  return rsa.public_key_from_pkcs1_der(string_sub(bits, 2))
+end
+
+--- Reads a DER RSAPrivateKey (RFC 8017 appendix A.1.2), as written by
+--- `private_key_der` or `openssl rsa -traditional -outform DER`. Only version 0
+--- (two primes) is read, and the CRT values are checked against the primes
+--- rather than trusted.
 --- @param s string
 --- @return RsaPrivateKey|nil key
 --- @return string|nil err
 function rsa.private_key_from_der(s)
-  if type(s) ~= "string" then
-    return nil, "rsa: not an RSAPrivateKey"
+  local body, err = der_only(s, 0x30)
+  if body == nil then
+    return nil, err
   end
-  local tag, body, after = der_read(s, 1)
-  if tag ~= 0x30 or after ~= #s + 1 or body == nil then
-    return nil, "rsa: not an RSAPrivateKey"
+  local version, pos
+  version, pos, err = der_next_integer(body, 1)
+  if version == nil then
+    return nil, err
+  elseif not bignum.is_zero(version) then
+    return nil, "rsa: only version 0 (two-prime) RSAPrivateKey is supported"
   end
-  local values = {}
-  local pos = 1
-  while pos <= #body do
-    local itag, ibody, inext = der_read(body, pos)
-    if itag ~= 0x02 or ibody == nil or ibody == "" or inext == nil then
-      return nil, "rsa: not an RSAPrivateKey"
-    end
-    values[#values + 1] = bignum.from_bytes(ibody)
-    pos = inext
-  end
-  if #values ~= 9 or not bignum.is_zero(values[1]) then
-    return nil, "rsa: not a two-prime RSAPrivateKey"
+  --- @cast pos integer
+  local values
+  values, err = der_integers(string_sub(body, pos), 8)
+  if values == nil then
+    return nil, err
   end
   local key = {
-    n = values[2],
-    e = values[3],
-    d = values[4],
-    p = values[5],
-    q = values[6],
-    dp = values[7],
-    dq = values[8],
-    qinv = values[9],
+    n = values[1],
+    e = values[2],
+    d = values[3],
+    p = values[4],
+    q = values[5],
+    dp = values[6],
+    dq = values[7],
+    qinv = values[8],
   }
-  if not bignum.equals(bignum.mul(key.p, key.q), key.n) then
-    return nil, "rsa: the primes do not multiply to the modulus"
+  local three = bignum.from_number(3)
+  if bignum.compare(key.p, three) < 0 or bignum.compare(key.q, three) < 0 then
+    return nil, "rsa: a prime is below 3"
+  elseif not bignum.equals(bignum.mul(key.p, key.q), key.n) then
+    return nil, "rsa: n is not p * q"
+  end
+  err = check_public(key.n, key.e)
+  if err then
+    return nil, err
+  end
+  local one = bignum.one()
+  local p1, q1 = bignum.sub(key.p, one), bignum.sub(key.q, one)
+  if not bignum.equals(bignum.mod(key.d, p1), key.dp) then
+    return nil, "rsa: dp is not d mod (p - 1)"
+  elseif not bignum.equals(bignum.mod(key.d, q1), key.dq) then
+    return nil, "rsa: dq is not d mod (q - 1)"
+  elseif not bignum.equals(bignum.mod_mul(key.q, key.qinv, key.p), one) then
+    return nil, "rsa: qinv is not the inverse of q modulo p"
+  end
+  -- e*d = 1 modulo lcm(p - 1, q - 1) is exactly these two congruences.
+  local ed = bignum.mul(key.e, key.d)
+  if not bignum.equals(bignum.mod(ed, p1), one) then
+    return nil, "rsa: e * d is not 1 modulo p - 1"
+  elseif not bignum.equals(bignum.mod(ed, q1), one) then
+    return nil, "rsa: e * d is not 1 modulo q - 1"
   end
   return key
 end
 
+--- Reads a DER PKCS #8 PrivateKeyInfo (RFC 5208, RFC 5958) wrapping an
+--- RSAPrivateKey, the body of a "BEGIN PRIVATE KEY" PEM. Version 0 only: version
+--- 1 adds attributes and a public key this reader does not interpret.
+--- @param s string
+--- @return RsaPrivateKey|nil key
+--- @return string|nil err
+function rsa.private_key_from_pkcs8_der(s)
+  local body, err = der_only(s, 0x30)
+  if body == nil then
+    return nil, err
+  end
+  local version, pos
+  version, pos, err = der_next_integer(body, 1)
+  if version == nil then
+    return nil, err
+  elseif not bignum.is_zero(version) then
+    return nil, "rsa: only version 0 PrivateKeyInfo is supported"
+  end
+  --- @cast pos integer
+  local algorithm
+  algorithm, pos, err = der_next(body, pos, 0x30)
+  if algorithm == nil then
+    return nil, err
+  end
+  --- @cast pos integer
+  err = check_rsa_algorithm(algorithm)
+  if err then
+    return nil, err
+  end
+  local key
+  key, pos, err = der_next(body, pos, 0x04)
+  if key == nil then
+    return nil, err
+  end
+  --- @cast pos integer
+  if pos ~= #body + 1 then
+    return nil, "rsa: unexpected data after the private key"
+  end
+  return rsa.private_key_from_der(key)
+end
+
 -- Private functions the tests in test/ check directly.
 rsa._internal = {
+  der = der,
+  der_integer = der_integer,
+  der_sequence = der_sequence,
   mod_inverse = mod_inverse,
   small_mod = small_mod,
 }

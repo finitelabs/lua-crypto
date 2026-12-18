@@ -41,7 +41,7 @@ sandboxed Lua hosts such as Control4 DriverWorks.
 | Key derivation | PBKDF2-HMAC-SHA256/SHA512 (RFC 8018) | `crypto.pbkdf2` |
 | PAKE | SRP-6a client, RFC 5054 group 15 + SHA-512 | `crypto.srp` |
 | PAKE | SPAKE2+ (RFC 9383), P256-SHA256-HKDF-SHA256-HMAC-SHA256, both roles | `crypto.spake2plus` |
-| Public key | RSA key generation, DER export and import, PKCS #1 v1.5 decryption (RFC 8017) | `crypto.rsa` |
+| Public key | RSA key generation, strict DER export and import (RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, PKCS #8), PKCS #1 v1.5 decryption (RFC 8017) | `crypto.rsa` |
 | Big integers | Arbitrary precision, OpenSSL-preferred modexp, mul and divmod | `crypto.bignum` |
 | Elliptic curve | NIST P-256 points, scalar multiplication, SEC 1 encoding | `crypto.p256` |
 | Randomness | CSPRNG bytes, or a hard failure | `crypto.random` |
@@ -237,6 +237,13 @@ assert(crypto.ecdsa.verify(public, "message", signature))
 -- DER, for OpenSSL and X.509
 local der = crypto.ecdsa.signature_to_der(signature)
 assert(crypto.ecdsa.signature_from_der(der) == signature)
+```
+
+```lua
+-- RSA keys from DER (PEM armor is the caller's); each decoder returns nil, err on malformed input
+local key = assert(crypto.rsa.private_key_from_der(pkcs1_der))   -- "BEGIN RSA PRIVATE KEY"
+local same = assert(crypto.rsa.private_key_from_pkcs8_der(pkcs8_der)) -- "BEGIN PRIVATE KEY"
+local public = assert(crypto.rsa.public_key_from_der(spki_der))  -- "BEGIN PUBLIC KEY"; .n and .e
 ```
 
 ```lua

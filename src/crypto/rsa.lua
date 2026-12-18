@@ -708,11 +708,6 @@ local function check_public(n, e)
   return nil
 end
 
---- An RSA public key, as `crypto.bignum` values.
---- @class RsaPublicKey
---- @field n BigNum Modulus
---- @field e BigNum Public exponent
-
 --- Reads a DER RSAPublicKey (RFC 8017 appendix A.1.1), the body of a
 --- "BEGIN RSA PUBLIC KEY" PEM.
 --- @param s string

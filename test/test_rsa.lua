@@ -669,7 +669,7 @@ local function selftest()
   check("reject: n that is not p * q", refuses(from_pkcs1, pkcs1({ n = plus(key.n, 2) }), "rsa: n is not p * q"))
   check(
     "reject: an even modulus",
-    refuses(from_pkcs1, pkcs1({ p = "\4", q = "\5", n = "\20" }), "rsa: the modulus is even")
+    refuses(from_pkcs1, pkcs1({ p = "\4", q = "\5", n = "\20", e = "\3" }), "rsa: the modulus is even")
   )
   check(
     "reject: a public exponent below 3",
@@ -686,6 +686,18 @@ local function selftest()
       pkcs1({ p = "\5", q = "\7", n = "\35", e = "\35" }),
       "rsa: the public exponent is outside [3, n - 1]"
     )
+  )
+  check(
+    "reject: qinv that is not below p",
+    refuses(from_pkcs1, pkcs1({ qinv = bignum.add(key.qinv, key.p) }), "rsa: qinv is not below p")
+  )
+  check(
+    "reject: a zero modulus in an RSAPublicKey",
+    refuses(from_public, "\48\6\2\1\0\2\1\3", "rsa: the public exponent is outside [3, n - 1]")
+  )
+  check(
+    "reject: a zero modulus in a SubjectPublicKeyInfo",
+    refuses(from_spki, spki(nil, der(0x03, "\0\48\6\2\1\0\2\1\3")), "rsa: the public exponent is outside [3, n - 1]")
   )
   check(
     "reject: dp that is not d mod (p - 1)",
@@ -758,6 +770,38 @@ local function selftest()
     --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test
     local value, err = rsa.private_key_from_der(nil)
     return value == nil and err == "rsa: DER must be a string"
+  end)
+
+  check("no small DER shape makes a decoder raise", function()
+    local shapes = { "\0", "\1", "\2", "\3", "\255", "" }
+    local names = { "n", "e", "d", "p", "q", "dp", "dq", "qinv" }
+    local inputs = {}
+    for _, a in ipairs(shapes) do
+      for _, b in ipairs(shapes) do
+        local pair = der_sequence({ der(0x02, a), der(0x02, b) })
+        inputs[#inputs + 1] = pair
+        inputs[#inputs + 1] = spki(nil, der(0x03, "\0" .. pair))
+      end
+    end
+    for _, name in ipairs(names) do
+      for _, a in ipairs(shapes) do
+        inputs[#inputs + 1] = pkcs1({ [name] = a })
+        inputs[#inputs + 1] = pkcs8(pkcs1({ [name] = a }))
+        local all = {}
+        for _, other in ipairs(names) do
+          all[other] = a
+        end
+        inputs[#inputs + 1] = pkcs1(all)
+      end
+    end
+    for _, input in ipairs(inputs) do
+      for _, decode in ipairs({ from_pkcs1, from_pkcs8, from_spki, from_public }) do
+        if not pcall(decode, input) then
+          return false
+        end
+      end
+    end
+    return true
   end)
 
   print("\nRunning RSA key generation tests...")

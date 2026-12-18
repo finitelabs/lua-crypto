@@ -699,10 +699,11 @@ end
 --- @param e BigNum
 --- @return string|nil err
 local function check_public(n, e)
-  if n[1] % 2 == 0 then
-    return "rsa: the modulus is even"
-  elseif bignum.compare(e, bignum.from_number(3)) < 0 or bignum.compare(e, n) >= 0 then
+  -- Checked first: 3 <= e < n forces n >= 4, so n has a limb for the parity test.
+  if bignum.compare(e, bignum.from_number(3)) < 0 or bignum.compare(e, n) >= 0 then
     return "rsa: the public exponent is outside [3, n - 1]"
+  elseif n[1] % 2 == 0 then
+    return "rsa: the modulus is even"
   end
   return nil
 end
@@ -819,6 +820,8 @@ function rsa.private_key_from_der(s)
     return nil, "rsa: dp is not d mod (p - 1)"
   elseif not bignum.equals(bignum.mod(key.d, q1), key.dq) then
     return nil, "rsa: dq is not d mod (q - 1)"
+  elseif bignum.compare(key.qinv, key.p) >= 0 then
+    return nil, "rsa: qinv is not below p"
   elseif not bignum.equals(bignum.mod_mul(key.q, key.qinv, key.p), one) then
     return nil, "rsa: qinv is not the inverse of q modulo p"
   end
@@ -833,8 +836,9 @@ function rsa.private_key_from_der(s)
 end
 
 --- Reads a DER PKCS #8 PrivateKeyInfo (RFC 5208, RFC 5958) wrapping an
---- RSAPrivateKey, the body of a "BEGIN PRIVATE KEY" PEM. Version 0 only: version
---- 1 adds attributes and a public key this reader does not interpret.
+--- RSAPrivateKey, the body of a "BEGIN PRIVATE KEY" PEM. Version 0 only, and
+--- neither the optional attributes [0] nor the RFC 5958 publicKey [1] is read: a
+--- key carrying either is rejected as trailing data.
 --- @param s string
 --- @return RsaPrivateKey|nil key
 --- @return string|nil err

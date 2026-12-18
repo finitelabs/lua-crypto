@@ -1,5 +1,5 @@
 --- @module "crypto.sha1"
---- Pure Lua SHA-1 (FIPS 180-4 section 6.1) and HMAC-SHA1 (RFC 2104).
+--- SHA-1 (FIPS 180-4 section 6.1) and HMAC-SHA1 (RFC 2104).
 ---
 --- SHA-1 is collision-broken: practical collisions have been demonstrated, so it
 --- must not be used for new signatures, certificates or any design that relies on
@@ -7,10 +7,6 @@
 --- identifiers and legacy signature formats that fix the hash. HMAC-SHA1 does not
 --- depend on collision resistance and is not known to be broken, but new designs
 --- should still prefer `crypto.sha256`.
----
---- There is no OpenSSL route: `openssl_wrapper` has no digest feature probe, so
---- unlike SHA-256 and SHA-512 there is nothing that verifies the binding's SHA-1
---- before it would be used. Both entry points always run the portable code.
 ---
 --- @usage
 --- local sha1 = require("crypto.sha1")
@@ -22,6 +18,7 @@ local sha1 = {}
 
 local bit32 = require("bitn").bit32
 
+local openssl_wrapper = require("crypto.openssl_wrapper")
 local utils = require("crypto.utils")
 local bytes = utils.bytes
 
@@ -51,7 +48,6 @@ local K4 = 0xca62c1d6
 --- @type Sha1State
 local H0 = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0 }
 
--- Message schedule reused across blocks to avoid a table allocation per block.
 --- @type integer[]
 local W = {}
 for i = 1, 80 do
@@ -108,6 +104,11 @@ end
 --- @param data string Input data to hash
 --- @return string hash 20-byte binary digest
 function sha1.sha1(data)
+  local openssl = openssl_wrapper.get()
+  if openssl then
+    return openssl.digest.digest("sha1", data, true)
+  end
+
   --- @type Sha1State
   local H = { H0[1], H0[2], H0[3], H0[4], H0[5] }
 
@@ -146,7 +147,11 @@ end
 --- @param data string Data to authenticate
 --- @return string hmac 20-byte HMAC value
 function sha1.hmac_sha1(key, data)
-  -- Keys longer than the block size are hashed first; shorter ones are zero-padded.
+  local openssl = openssl_wrapper.get()
+  if openssl then
+    return openssl.hmac.hmac("sha1", data, key, true)
+  end
+
   if #key > BLOCK_SIZE then
     key = sha1.sha1(key)
   end

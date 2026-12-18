@@ -29,6 +29,8 @@ local rsa = {}
 
 local bignum = require("crypto.bignum")
 local random = require("crypto.random")
+local sha256 = require("crypto.sha256")
+local sha512 = require("crypto.sha512")
 
 local floor = math.floor
 local string_byte = string.byte
@@ -271,6 +273,18 @@ function rsa.is_accelerated()
   return bignum.is_accelerated("mod_exp")
 end
 
+--- RSADP (RFC 8017 section 5.1.2) and RSASP1 (section 5.2.1) are the same
+--- computation, x^d mod n, done through the CRT values (Garner's recombination).
+--- @param key RsaPrivateKey
+--- @param x BigNum Below the modulus
+--- @return BigNum
+local function crt_private_op(key, x)
+  local m1 = bignum.mod_exp(bignum.mod(x, key.p), key.dp, key.p)
+  local m2 = bignum.mod_exp(bignum.mod(x, key.q), key.dq, key.q)
+  local h = bignum.mod_mul(key.qinv, bignum.mod_sub(m1, bignum.mod(m2, key.p), key.p), key.p)
+  return bignum.add(m2, bignum.mul(h, key.q))
+end
+
 --- Decrypts an RSAES-PKCS1-v1_5 ciphertext (RFC 8017 section 7.2.2).
 --- @param key RsaPrivateKey
 --- @param ciphertext string Exactly the modulus length in bytes
@@ -285,10 +299,7 @@ function rsa.decrypt_pkcs1(key, ciphertext)
   if bignum.compare(c, key.n) >= 0 then
     return nil, DECRYPT_ERROR
   end
-  local m1 = bignum.mod_exp(bignum.mod(c, key.p), key.dp, key.p)
-  local m2 = bignum.mod_exp(bignum.mod(c, key.q), key.dq, key.q)
-  local h = bignum.mod_mul(key.qinv, bignum.mod_sub(m1, bignum.mod(m2, key.p), key.p), key.p)
-  local em = bignum.to_bytes(bignum.add(m2, bignum.mul(h, key.q)), k)
+  local em = bignum.to_bytes(crt_private_op(key, c), k)
   local separator = string_find(em, "\0", 3, true)
   if string_byte(em, 1) ~= 0 or string_byte(em, 2) ~= 2 or separator == nil or separator < 11 then
     return nil, DECRYPT_ERROR
@@ -297,9 +308,6 @@ function rsa.decrypt_pkcs1(key, ciphertext)
 end
 
 -- RSASSA-PKCS1-v1_5 signatures (RFC 8017 sections 8.2 and 9.2)
-
-local sha256 = require("crypto.sha256")
-local sha512 = require("crypto.sha512")
 
 --- An RSA public key; an `RsaPrivateKey` is one too.
 --- @class RsaPublicKey
@@ -370,20 +378,6 @@ local function message_info(hash, message)
   return digest_info(hash, compute(message))
 end
 
---- RSASP1 (RFC 8017 section 5.2.1) on EM through the CRT values, as the I2OSP
---- of the result.
---- @param key RsaPrivateKey
---- @param em string
---- @param k integer
---- @return string
-local function rsasp1(key, em, k)
-  local m = bignum.from_bytes(em)
-  local s1 = bignum.mod_exp(bignum.mod(m, key.p), key.dp, key.p)
-  local s2 = bignum.mod_exp(bignum.mod(m, key.q), key.dq, key.q)
-  local h = bignum.mod_mul(key.qinv, bignum.mod_sub(s1, bignum.mod(s2, key.p), key.p), key.p)
-  return bignum.to_bytes(bignum.add(s2, bignum.mul(h, key.q)), k)
-end
-
 --- Signs an encoded block T (RSASSA-PKCS1-V1_5-SIGN, RFC 8017 section 8.2.1).
 --- @param key RsaPrivateKey
 --- @param t string
@@ -395,7 +389,7 @@ local function sign_block(key, t)
   if em == nil then
     return nil, err
   end
-  return rsasp1(key, em, k)
+  return bignum.to_bytes(crt_private_op(key, bignum.from_bytes(em)), k)
 end
 
 --- Verifies a signature over an encoded block T (RSASSA-PKCS1-V1_5-VERIFY,

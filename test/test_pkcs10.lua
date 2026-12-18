@@ -10,8 +10,7 @@ local string_sub = string.sub
 --- Certification requests made with `openssl req -new -key k.pem -subj ... -outform DER -sha256`
 --- (OpenSSL 4.1.1) over `openssl ecparam -name prime256v1 -genkey`, with the key, subject Name and
 --- signature validity read back by python-cryptography 51.0.1 (`x509.load_der_x509_csr`:
---- `public_key()`, `subject.public_bytes()`, `is_signature_valid`, true for every one). The parser
---- was checked against 44 such requests; these are a sample.
+--- `public_key()`, `subject.public_bytes()`, `is_signature_valid`, true for every one).
 local CSRS = {
   {
     name = "subject CN only, empty attributes",
@@ -624,6 +623,20 @@ local function selftest()
           local der_signature = ecdsa.signature_to_der(ecdsa.sign(KEY_D, "info")) .. "\0"
           local valid, err = pkcs10.verify(build({ signature = tlv(0x03, "\0" .. der_signature) }))
           assert(valid == nil and contains(err, "ecdsa:"), tostring(err))
+        end,
+      },
+      {
+        name = "verify calls opts.step between the two multiplications and works without opts",
+        test = function()
+          local calls = 0
+          local function step()
+            calls = calls + 1
+          end
+          assert(pkcs10.verify(good, { step = step }) == true)
+          assert(calls == 1, "step calls: " .. calls)
+          assert(pkcs10.verify(assert(pkcs10.parse(good)), { step = step }) == true)
+          assert(calls == 2, "step calls: " .. calls)
+          assert(pkcs10.verify(good) == true)
         end,
       },
       {

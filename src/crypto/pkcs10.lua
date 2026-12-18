@@ -418,9 +418,10 @@ end
 --- malformed or uses an algorithm other than `ecdsa-with-SHA256` (RFC 5758 3.2,
 --- whose parameters must be absent). Never raises.
 --- @param request string|crypto.pkcs10.Request DER, or the result of `parse`
+--- @param opts? crypto.ecdsa.Options `opts.step` is called between the two scalar multiplications
 --- @return boolean? valid
 --- @return string? err
-function pkcs10.verify(request)
+function pkcs10.verify(request, opts)
   if type(request) == "string" then
     local parsed, err = pkcs10.parse(request)
     if parsed == nil then
@@ -451,7 +452,7 @@ function pkcs10.verify(request)
   if raw == nil then
     return nil, err
   end
-  return ecdsa.verify(request.public_key, request.info, raw)
+  return ecdsa.verify(request.public_key, request.info, raw, opts)
 end
 
 return pkcs10

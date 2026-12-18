@@ -9,6 +9,7 @@ lua-crypto/
 │   ├── sha256.lua            # SHA-256 + HMAC-SHA256
 │   ├── sha512.lua            # SHA-512 + HMAC-SHA512
 │   ├── md5.lua               # MD5 + HMAC-MD5, RFC 1321 / RFC 2104 (always pure Lua; interoperability only)
+│   ├── sha1.lua              # SHA-1 + HMAC-SHA1 (collision-broken; interoperability only; always pure Lua)
 │   ├── blake2.lua            # BLAKE2s / BLAKE2b + HMAC
 │   ├── chacha20.lua          # ChaCha20 stream cipher (RFC 8439)
 │   ├── chacha20_poly1305.lua # ChaCha20-Poly1305 AEAD (RFC 8439)
@@ -163,6 +164,10 @@ Routing is deliberate and hardwired, not runtime-probed:
 - **Hashing and AEAD** (SHA-256/512, BLAKE2, ChaCha20, ChaCha20-Poly1305,
   AES-GCM) → OpenSSL-preferred, pure-Lua fallback. Standalone `poly1305` is not
   among them and is never accelerated.
+- **sha1** → **always pure Lua.** `openssl_wrapper` has no digest feature probe,
+  so a SHA-1 route could not be verified the way the sha256 and sha512 routes
+  are tested; `hmac_sha1` is built on the same pure-Lua hash. SHA-1 is
+  collision-broken and is provided for interoperability only.
 - **aes_ccm** → the mode is always Lua; only the AES block is routed, through
   `crypto.aes_core.ecb_encryptor`, to `cipher:encrypt(blocks, key, nil, false)`
   behind `Feature.ECB`, whose probe checks FIPS-197 blocks for all three key

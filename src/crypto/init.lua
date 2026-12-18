@@ -38,6 +38,8 @@ local crypto = {
   sha512 = require("crypto.sha512"),
   --- @type crypto.md5
   md5 = require("crypto.md5"),
+  --- @type crypto.sha1
+  sha1 = require("crypto.sha1"),
   --- @type crypto.blake2
   blake2 = require("crypto.blake2"),
 

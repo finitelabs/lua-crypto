@@ -12,7 +12,7 @@
 # TEST_BUNDLE=build/crypto.lua runs the same tests against that built file, with src/
 # off the path so nothing can load from it.
 #
-# Available modules: sha256, sha512, md5, blake2, chacha20, chacha20_poly1305,
+# Available modules: sha256, sha512, md5, sha1, blake2, chacha20, chacha20_poly1305,
 #                    poly1305, aes_gcm, aes_ccm, hkdf, pbkdf2, random, bignum,
 #                    srp, p256, ecdsa, spake2plus, rsa, x25519, x448, ed25519,
 #                    openssl_wrapper, utils_bytes
@@ -60,7 +60,7 @@ if [ -n "$TEST_BUNDLE" ]; then
 fi
 
 # Parse command line arguments to determine which modules to run
-all_modules=("sha256" "sha512" "md5" "blake2" "chacha20" "chacha20_poly1305" "poly1305" "aes_gcm" "aes_ccm" "hkdf" "pbkdf2" "random" "bignum" "srp" "p256" "ecdsa" "spake2plus" "rsa" "x25519" "x448" "ed25519" "openssl_wrapper" "utils_bytes" "lpack")
+all_modules=("sha256" "sha512" "md5" "sha1" "blake2" "chacha20" "chacha20_poly1305" "poly1305" "aes_gcm" "aes_ccm" "hkdf" "pbkdf2" "random" "bignum" "srp" "p256" "ecdsa" "spake2plus" "rsa" "x25519" "x448" "ed25519" "openssl_wrapper" "utils_bytes" "lpack")
 default_modules=("${all_modules[@]}")
 modules_to_run=("$@")
 
@@ -145,6 +145,7 @@ run_selftest() {
 run_selftest "SHA-256"            "sha256"
 run_selftest "SHA-512"            "sha512"
 run_selftest "MD5"                "md5"
+run_selftest "SHA-1"              "sha1"
 run_selftest "BLAKE2"             "blake2"
 run_selftest "ChaCha20"           "chacha20"
 run_selftest "ChaCha20-Poly1305"  "chacha20_poly1305"

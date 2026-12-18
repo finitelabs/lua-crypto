@@ -48,13 +48,10 @@ local MESSAGE = "0123456789abcdefFEDCBA9876543210"
 ---   openssl dgst -sha1 -binary msg > digest                               (SHA1_DIGEST)
 ---   openssl pkeyutl -sign -inkey k.pem -pkeyopt rsa_padding_mode:pkcs1
 ---     -pkeyopt digest:sha1 -in digest                                     (SIGNATURE_SHA1)
----   openssl pkeyutl -sign -inkey k.pem -pkeyopt rsa_padding_mode:pkcs1
----     -in block                       (SIGNATURE_BLOCK: only 00 01 FF..FF 00 added)
 --- and from a 512-bit key (SMALL_DER) over MESSAGE with SHA-256. SIGNATURE_EMPTY
 --- and SIGNATURE_111 are `openssl dgst -sha256`/`-sha512 -sign` over the empty
 --- message and 111 bytes of "a".
 local SHA1_DIGEST = bytes.from_hex("9cf1e746e4db964e3dfa5d7a0c38842e780764bb")
-local BLOCK = bytes.from_hex("7261772d626c6f636b0001ff020354")
 local SIGNATURE_SHA256 = bytes.from_hex(
   "53c20f6e8d9848b2c2c9bfa540ba6cbca4ea24646a2182fe3e5fe97026db1d1289e12df8043049997cf6d3b235092efa3886ac46d257f20b49"
     .. "c369e2d859abe66d97d48af488bc8abdc0a1ca39274e17de01181373a8500533a03faadd39c40f5b127006f0d652dfaa99aa723a8e81d55e"
@@ -69,11 +66,6 @@ local SIGNATURE_SHA1 = bytes.from_hex(
   "b80cdba652c57637c283e5dcbd699967a13517422b24e0da20f4242e5d7574667d50584f2653a79e86ef189b4d601cd4f53a3969cc07959043"
     .. "bda39d0b423175b26d80effc91f6c42e09f014f45a6c809b11e2bf05472998d03681f2645f76add7f6478b3d3805dd15e07c1afb469550bf"
     .. "d8dfb8dfb3d40cdb4f9c7472983162"
-)
-local SIGNATURE_BLOCK = bytes.from_hex(
-  "90c718eadb9e8047fa7ed2d29bb0fd39186ab27b54cb9af9aa7526645d1b45bd82129fbb2526447d97387f5d80030f38e77dc0cb734562b3e4"
-    .. "db7e8435e3de0d3ea6c6e5c6e93b613e9e88e82962986d945b0276e307e091b8498a10076033e1ebbebd12820a0a7af4654915ce6a84d6d9"
-    .. "8b67bb28cc24d9c4dbe7758f527761"
 )
 local SIGNATURE_EMPTY = bytes.from_hex(
   "0947744f8c078f555e618ff1d628865ce2568d5e228014b72e6dafc62a6e29ee6748b0b726dca917e6104559be5de6d1558bbf1371baeb6d0b"
@@ -237,7 +229,6 @@ local function selftest()
   check("signs SHA-256 like OpenSSL", rsa.sign_pkcs1(key, MESSAGE, "sha256") == SIGNATURE_SHA256)
   check("signs SHA-512 like OpenSSL", rsa.sign_pkcs1(key, MESSAGE, "sha512") == SIGNATURE_SHA512)
   check("signs a SHA-1 digest like OpenSSL", rsa.sign_digest_pkcs1(key, "sha1", SHA1_DIGEST) == SIGNATURE_SHA1)
-  check("signs a block like OpenSSL, adding only the padding", rsa.sign_block_pkcs1(key, BLOCK) == SIGNATURE_BLOCK)
   check("signs the empty message like OpenSSL", rsa.sign_pkcs1(key, "", "sha256") == SIGNATURE_EMPTY)
   check(
     "signs 111 bytes with SHA-512 like OpenSSL",
@@ -250,7 +241,6 @@ local function selftest()
   check("verifies SHA-256", rsa.verify_pkcs1(key, MESSAGE, SIGNATURE_SHA256, "sha256") == true)
   check("verifies SHA-512", rsa.verify_pkcs1(key, MESSAGE, SIGNATURE_SHA512, "sha512") == true)
   check("verifies a SHA-1 digest", rsa.verify_digest_pkcs1(key, "sha1", SHA1_DIGEST, SIGNATURE_SHA1) == true)
-  check("verifies a block", rsa.verify_block_pkcs1(key, BLOCK, SIGNATURE_BLOCK) == true)
   check("verifies the empty message and 111 bytes", function()
     return rsa.verify_pkcs1(key, "", SIGNATURE_EMPTY, "sha256") == true
       and rsa.verify_pkcs1(key, string_rep("a", 111), SIGNATURE_111, "sha512") == true
@@ -343,10 +333,6 @@ local function selftest()
     local ok, err = rsa.verify_pkcs1(assert(small), MESSAGE, "\0" .. string_rep("\1", 63), "sha512")
     return ok == nil and err == "rsa: modulus too short for this signature block"
   end)
-  check("a block one byte over the limit is refused, the limit itself signs", function()
-    return rsa.sign_block_pkcs1(key, string_rep("t", 118)) == nil
-      and rsa.sign_block_pkcs1(key, string_rep("t", 117)) ~= nil
-  end)
   check("an unsupported hash is refused", function()
     --- @diagnostic disable-next-line: param-type-mismatch -- the wrong value is the test
     local _, e1 = rsa.sign_pkcs1(key, MESSAGE, "md5")
@@ -369,19 +355,10 @@ local function selftest()
       and ok == nil
       and verr == "rsa: digest is not 20 bytes"
   end)
-  check("a message or block that is not a string is refused", function()
+  check("a message that is not a string is refused", function()
     --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test
-    local s1, e1 = rsa.sign_pkcs1(key, 1, "sha256")
-    --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test
-    local s2, e2 = rsa.sign_block_pkcs1(key, 1)
-    --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test
-    local s3, e3 = rsa.verify_block_pkcs1(key, 1, SIGNATURE_BLOCK)
-    return s1 == nil
-      and e1 == "rsa: message must be a string"
-      and s2 == nil
-      and e2 == "rsa: block must be a string"
-      and s3 == nil
-      and e3 == "rsa: block must be a string"
+    local signature, err = rsa.sign_pkcs1(key, 1, "sha256")
+    return signature == nil and err == "rsa: message must be a string"
   end)
   check("a signature that is not a string is rejected", function()
     --- @diagnostic disable-next-line: param-type-mismatch -- the wrong type is the test

@@ -36,13 +36,17 @@ local floor = math.floor
 local string_byte = string.byte
 local string_char = string.char
 local string_find = string.find
+local string_rep = string.rep
 local string_sub = string.sub
 local table_concat = table.concat
 
---- An RSA private key with its CRT values, all as `crypto.bignum` values.
---- @class RsaPrivateKey
+--- An RSA public key as `crypto.bignum` values.
+--- @class RsaPublicKey
 --- @field n BigNum Modulus
 --- @field e BigNum Public exponent
+
+--- An RSA private key with its CRT values, all as `crypto.bignum` values.
+--- @class RsaPrivateKey: RsaPublicKey
 --- @field d BigNum Private exponent
 --- @field p BigNum First prime
 --- @field q BigNum Second prime
@@ -309,13 +313,6 @@ end
 
 -- RSASSA-PKCS1-v1_5 signatures (RFC 8017 sections 8.2 and 9.2)
 
---- An RSA public key; an `RsaPrivateKey` is one too.
---- @class RsaPublicKey
---- @field n BigNum Modulus
---- @field e BigNum Public exponent
-
---- @class RsaPrivateKey: RsaPublicKey
-
 -- DigestInfo prefixes, RFC 8017 section 9.2 note 1: the DER of everything in
 -- DigestInfo before the digest itself.
 local DIGEST_INFO = {
@@ -343,7 +340,7 @@ local function emsa_pkcs1_encode(t, k)
   if k < #t + 11 then
     return nil, "rsa: modulus too short for this signature block"
   end
-  return "\0\1" .. string.rep("\255", k - #t - 3) .. "\0" .. t
+  return "\0\1" .. string_rep("\255", k - #t - 3) .. "\0" .. t
 end
 
 --- The DigestInfo for `digest`, which must be what `hash` produces.
@@ -454,20 +451,6 @@ function rsa.sign_digest_pkcs1(key, hash, digest)
   return sign_block(key, t)
 end
 
---- Signs `block` with only the EMSA-PKCS1-v1_5 framing, 0x00 || 0x01 || PS ||
---- 0x00 || block with PS at least 8 bytes of 0xFF: no DigestInfo is added, so
---- the caller supplies the whole T. Same as `sign_pkcs1`, and not constant-time either.
---- @param key RsaPrivateKey
---- @param block string
---- @return string|nil signature
---- @return string|nil err
-function rsa.sign_block_pkcs1(key, block)
-  if type(block) ~= "string" then
-    return nil, "rsa: block must be a string"
-  end
-  return sign_block(key, block)
-end
-
 --- Verifies an RSASSA-PKCS1-v1_5 signature over `message` (RFC 8017 section 8.2.2).
 --- @param key RsaPublicKey A public or private key
 --- @param message string
@@ -496,19 +479,6 @@ function rsa.verify_digest_pkcs1(key, hash, digest, signature)
     return nil, err
   end
   return verify_block(key, t, signature)
-end
-
---- Verifies a signature made by `sign_block_pkcs1`.
---- @param key RsaPublicKey
---- @param block string
---- @param signature string
---- @return boolean|nil ok
---- @return string|nil err
-function rsa.verify_block_pkcs1(key, block, signature)
-  if type(block) ~= "string" then
-    return nil, "rsa: block must be a string"
-  end
-  return verify_block(key, block, signature)
 end
 
 -- DER

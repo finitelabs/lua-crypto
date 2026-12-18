@@ -37,6 +37,7 @@ sandboxed Lua hosts such as Control4 DriverWorks.
 | Signature | Ed25519 (RFC 8032) | `crypto.ed25519` |
 | Signature | ECDSA P-256 with SHA-256, RFC 6979 nonces, raw and DER signatures | `crypto.ecdsa` |
 | Signature | RSASSA-PKCS1-v1_5 signing and verification with SHA-256/SHA-512, or a SHA-1 digest (RFC 8017) | `crypto.rsa` |
+| Public key | PKCS #10 certification requests for P-256: parse and verify (RFC 2986), SubjectPublicKeyInfo (RFC 5480) | `crypto.pkcs10` |
 | Key derivation | HKDF over SHA-256/SHA-512 (RFC 5869) | `crypto.hkdf` |
 | Key derivation | PBKDF2-HMAC-SHA256/SHA512 (RFC 8018) | `crypto.pbkdf2` |
 | PAKE | SRP-6a client, RFC 5054 group 15 + SHA-512 | `crypto.srp` |
@@ -244,6 +245,14 @@ assert(crypto.ecdsa.signature_from_der(der) == signature)
 local key = assert(crypto.rsa.private_key_from_der(pkcs1_der))   -- "BEGIN RSA PRIVATE KEY"
 local same = assert(crypto.rsa.private_key_from_pkcs8_der(pkcs8_der)) -- "BEGIN PRIVATE KEY"
 local public = assert(crypto.rsa.public_key_from_der(spki_der))  -- "BEGIN PUBLIC KEY"; .n and .e
+```
+
+```lua
+-- PKCS #10 certification request (ECDSA P-256, ecdsa-with-SHA256): parse, then check the self-signature
+local request, err = crypto.pkcs10.parse(der) -- nil plus a reason when malformed
+assert(request and crypto.pkcs10.verify(request))
+local public = request.public_key -- 65-byte uncompressed point
+assert(crypto.pkcs10.decode_spki(crypto.pkcs10.encode_spki(public)) == public)
 ```
 
 ```lua

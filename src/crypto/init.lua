@@ -85,6 +85,10 @@ local crypto = {
   --- @type crypto.ecdsa
   ecdsa = require("crypto.ecdsa"),
 
+  -- PKCS #10 certification requests for P-256 (pure Lua over ecdsa and p256)
+  --- @type crypto.pkcs10
+  pkcs10 = require("crypto.pkcs10"),
+
   -- Password-authenticated key exchange over P-256 (both roles)
   --- @type crypto.spake2plus
   spake2plus = require("crypto.spake2plus"),

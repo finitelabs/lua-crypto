@@ -26,7 +26,7 @@ lua-crypto/
 │   ├── p256.lua              # NIST P-256 points and scalar multiplication; OpenSSL bn field
 │   ├── ecdsa.lua             # ECDSA P-256 + SHA-256, RFC 6979 nonces, raw and DER signatures
 │   ├── spake2plus.lua        # SPAKE2+, RFC 9383 P-256 suite, prover and verifier
-│   ├── rsa.lua               # RSA keygen, DER, PKCS #1 v1.5 decryption; arithmetic via bignum
+│   ├── rsa.lua               # RSA keygen, DER, PKCS #1 v1.5 decryption and RSASSA-PKCS1-v1_5 signatures; arithmetic via bignum
 │   ├── openssl_wrapper.lua   # Optional lua-openssl acceleration + graceful fallback
 │   ├── annotations.lua       # Shared LuaCATS aliases (workspace-wide; not require'd)
 │   └── utils/
@@ -211,7 +211,10 @@ Routing is deliberate and hardwired, not runtime-probed:
   `bignum.mod_exp`, so it runs on OpenSSL when that is accelerated.
   `rsa.is_accelerated()` delegates to `bignum.is_accelerated("mod_exp")`. Key
   generation calls `opts.step` after each Miller-Rabin exponentiation, for a
-  driver to spread it over timer ticks.
+  driver to spread it over timer ticks. Signing runs the private exponentiation
+  through the CRT values and verification the public one, both through
+  `bignum.mod_exp`; message hashing goes through `sha256`/`sha512`. Signing is
+  not constant-time, and there is no separate OpenSSL signing route.
 - **ecdsa** → nothing of its own: scalar multiplication through `p256`, SHA-256
   and HMAC through their modules, the group-order arithmetic through `bignum`.
   `ecdsa.is_accelerated()` delegates to `p256`. Signing is one scalar

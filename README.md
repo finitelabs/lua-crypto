@@ -34,6 +34,7 @@ Control4 DriverWorks.
 | Diffie-Hellman | X448 | `crypto.x448` |
 | Signature | Ed25519 (RFC 8032) | `crypto.ed25519` |
 | Signature | ECDSA P-256 with SHA-256, RFC 6979 nonces, raw and DER signatures | `crypto.ecdsa` |
+| Signature | RSASSA-PKCS1-v1_5 signing and verification with SHA-256/SHA-512, or a SHA-1 digest (RFC 8017) | `crypto.rsa` |
 | Key derivation | HKDF over SHA-256/SHA-512 (RFC 5869) | `crypto.hkdf` |
 | Key derivation | PBKDF2-HMAC-SHA256/SHA512 (RFC 8018) | `crypto.pbkdf2` |
 | PAKE | SRP-6a client, RFC 5054 group 15 + SHA-512 | `crypto.srp` |

@@ -53,6 +53,7 @@ local BENCHMARKS = {
   (require("bench_p256")),
   (require("bench_ecdsa")),
   (require("bench_pkcs10")),
+  (require("bench_rsa")),
   (require("bench_spake2plus")),
   (require("bench_x25519")),
   (require("bench_x448")),

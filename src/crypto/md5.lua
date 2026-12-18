@@ -35,8 +35,7 @@ local table_concat = table.concat
 
 local BLOCK_SIZE = 64
 
--- T[i] = floor(2^32 * abs(sin(i))), RFC 1321 section 3.4. Written out rather than
--- computed because the table must not depend on the host's floating-point sin.
+-- T[i] = floor(2^32 * abs(sin(i))), RFC 1321 section 3.4.
 --- @type integer[64]
 local K = {
   0xd76aa478,
@@ -138,7 +137,7 @@ local function md5_chunk(chunk, H)
   for i = 0, 63 do
     local f, g
     if i < 16 then
-      -- F = (b and c) or (not b and d), written with one fewer operation
+      -- F = (b and c) or (not b and d)
       f = bit32_raw_bxor(d, bit32_raw_band(b, bit32_raw_bxor(c, d)))
       g = i
     elseif i < 32 then

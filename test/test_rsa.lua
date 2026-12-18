@@ -90,6 +90,40 @@ local SIGNATURE_SMALL = bytes.from_hex(
     .. "fcb9f0ca92a1ff"
 )
 
+-- Measured on a controller 2026-12-18 (OS 4.3.x, lua-openssl 0.8.5, OpenSSL 3.1.4)
+-- with a throwaway 1024-bit key (TOKEN_DER, `openssl rsa -traditional -outform DER`):
+-- `C4:PKEYSign` over TOKEN_DIGEST as an already-computed SHA-1 digest gave
+-- SIGNATURE_TOKEN_DIGEST, and `key:sign(TOKEN_DIGEST, "sha1")`, which hashes its
+-- input first, gave SIGNATURE_TOKEN_HASHED. `openssl rsautl -verify -raw` shows the
+-- DigestInfo around the raw TOKEN_DIGEST in the first and around its SHA-1
+-- (a8b93257fea90bba13ede78f0db2d81ae4173c19) in the second.
+local TOKEN_DIGEST = bytes.from_hex("0102030405060708090a0102030405060708090a")
+local TOKEN_DER = bytes.from_hex(
+  "3082025c02010002818100da380d722cf4f396edd22b4137033cebd08a670e4ccfbeb6e38f5c214996d0a6555cfb958488eb"
+    .. "9dee6a1bb3ab7eceacb5cbf88d6e938ddfd10c59a43d5e23790ef05605303e1b0ca26626510bbde26e71137fc2757c62ef9e"
+    .. "68c6d78d9765a9daeebf4763eae14cbb362f079615054e19f35d6c2a1a98ef7ef6cc0cb463c1e1020301000102818033c0ed"
+    .. "7771b01a81661fdd405742be55131d6ff9954003f42e1e16f49216619fc1490f25d3cc014d7078dbdf0dc24253f5bdcd5205"
+    .. "b29b0844f50fe182e86bb2df07649bf266e82dcfcc9daa96e0368cff9cf9502e78ac9629c365a5a2324933be82738981a686"
+    .. "1bc88ffaaab3c433686bad91658147840412a41efd1354434d024100fae466fafe381345bf75e346318126d1220e80f9079e"
+    .. "a274f1e00d920e1646a0381009b4381ea77e484c0fc126dbcc16297dd3540533f5359ca2cc2d2885ec53024100dea95d38b0"
+    .. "f6afd453a38081b5f08cd188a230b8fec68710e0ead4d375972b28cd9317bd486c41ac9b88d80fed3955ffa4553d5b7b0a7d"
+    .. "a73a8e9b7fc831327b024100d233a2840f91f3b3b02198f52a6cc694d92fc5a6df576d4d05896e553c3035a3eed4a10cb928"
+    .. "15b49be5fe1d19ed7523ec475b533db8b66ce07b150d90b203b9024074e5c80a6665ece3f55146bb52b0cacd8b0553bd1c0d"
+    .. "5085dcff8ce2c3beacab0c5aa840f8cfd51ef0bd446a002a74eaf4f4c774cac1343ce2b2521321202b1702405cb697df74ac"
+    .. "7f37172b60f31a085863a4c0eaf55c7e75a49807a0e4d60c2407c370e6273c4283a7eb93259a8d42342f101f3a92e5a743e0"
+    .. "bb5365595d671a4d"
+)
+local SIGNATURE_TOKEN_DIGEST = bytes.from_hex(
+  "6937a5d8b4074e6370f1454b9a8d1fb87b92476df581e0c2dc2e985cb759170a2ce4cc6e691f55c383a29c5b2a02e5e8ba07"
+    .. "d5e8e0f2f0ff6a02545765164575c3ac3bb938f05375d4a7df8b47e759d157187ffebec0ce1cf0b57a574b1865a7ce26373d"
+    .. "9d418d3b59e33f6c65ce92366205fb948dec6c8e11318deb83b0196d"
+)
+local SIGNATURE_TOKEN_HASHED = bytes.from_hex(
+  "01eb907ad0894b9509fb5184d855626349bba3e075f2525ff3296382afce48214463545f1b0b34173085597e7027adf20a9a"
+    .. "db29c0dfeadd38319403ff1bc1e976bc4fcc88a6dc239f97ed65deb09760e166e9b452d5247f1829feab6dc8334d28d8ebeb"
+    .. "e1267fa46f3b965060b9268e5ba0bddb96d0e3b36144d4786eed4f96"
+)
+
 -- DigestInfo prefix for SHA-256 (RFC 8017 section 9.2 note 1), for the forgeries below.
 local SHA256_PREFIX = bytes.from_hex("3031300d060960864801650304020105000420")
 
@@ -253,6 +287,19 @@ local function selftest()
     return small ~= nil
       and rsa.sign_pkcs1(small, MESSAGE, "sha256") == SIGNATURE_SMALL
       and rsa.verify_pkcs1(small, MESSAGE, SIGNATURE_SMALL, "sha256") == true
+  end)
+  local token = rsa.private_key_from_der(TOKEN_DER)
+  check("signs a SHA-1 digest like a controller's own signing call", function()
+    return token ~= nil and rsa.sign_digest_pkcs1(token, "sha1", TOKEN_DIGEST) == SIGNATURE_TOKEN_DIGEST
+  end)
+  check("verifies the controller's signature over a SHA-1 digest", function()
+    return rsa.verify_digest_pkcs1(assert(token), "sha1", TOKEN_DIGEST, SIGNATURE_TOKEN_DIGEST) == true
+  end)
+  check("signing the SHA-1 of a digest differs from signing the digest", function()
+    local hashed = bytes.from_hex("a8b93257fea90bba13ede78f0db2d81ae4173c19")
+    return SIGNATURE_TOKEN_HASHED ~= SIGNATURE_TOKEN_DIGEST
+      and rsa.sign_digest_pkcs1(assert(token), "sha1", hashed) == SIGNATURE_TOKEN_HASHED
+      and rsa.verify_digest_pkcs1(assert(token), "sha1", TOKEN_DIGEST, SIGNATURE_TOKEN_HASHED) == nil
   end)
   check("a generated key signs and verifies", function()
     local signature = rsa.sign_pkcs1(generated, MESSAGE, "sha256")

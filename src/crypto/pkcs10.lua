@@ -56,6 +56,7 @@ local TAG_ATTRIBUTES = 0xA0
 local OID_EC_PUBLIC_KEY = "\42\134\72\206\61\2\1" -- 1.2.840.10045.2.1 (RFC 5480 2.1.1)
 local OID_PRIME256V1 = "\42\134\72\206\61\3\1\7" -- 1.2.840.10045.3.1.7 (RFC 5480 2.1.1.1)
 local DOTTED_ECDSA_SHA256 = "1.2.840.10045.4.3.2" -- RFC 5758 3.2
+local DER_NULL = "\5\0" -- X.690 8.8, an explicit NULL
 
 -- The AlgorithmIdentifier and BIT STRING header that precede the point in every
 -- RFC 5480 P-256 SubjectPublicKeyInfo; the 0x00 is the unused-bits count.
@@ -416,7 +417,8 @@ end
 --- Returns true for a valid signature, false for a well-formed signature that
 --- does not match the key and info, and nil plus a reason when the request is
 --- malformed or uses an algorithm other than `ecdsa-with-SHA256` (RFC 5758 3.2,
---- whose parameters must be absent). Never raises.
+--- whose parameters must be absent; an explicit NULL is accepted, as OpenSSL
+--- does). Never raises.
 --- @param request string|crypto.pkcs10.Request DER, or the result of `parse`
 --- @param opts? crypto.ecdsa.Options `opts.step` is called between the two scalar multiplications
 --- @return boolean? valid
@@ -441,7 +443,8 @@ function pkcs10.verify(request, opts)
   if request.signature_algorithm ~= DOTTED_ECDSA_SHA256 then
     return nil, "pkcs10: unsupported signature algorithm " .. request.signature_algorithm
   end
-  if (request.signature_parameters or "") ~= "" then
+  local parameters = request.signature_parameters or ""
+  if parameters ~= "" and parameters ~= DER_NULL then
     return nil, "pkcs10: ecdsa-with-SHA256 must not carry parameters"
   end
   -- ecdsa.verify also takes compressed points, which this module does not.

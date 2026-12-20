@@ -417,8 +417,7 @@ end
 --- Returns true for a valid signature, false for a well-formed signature that
 --- does not match the key and info, and nil plus a reason when the request is
 --- malformed or uses an algorithm other than `ecdsa-with-SHA256` (RFC 5758 3.2,
---- whose parameters must be absent; an explicit NULL is accepted, as OpenSSL
---- does). Never raises.
+--- whose parameters must be absent or an explicit NULL). Never raises.
 --- @param request string|crypto.pkcs10.Request DER, or the result of `parse`
 --- @param opts? crypto.ecdsa.Options `opts.step` is called between the two scalar multiplications
 --- @return boolean? valid
@@ -445,7 +444,7 @@ function pkcs10.verify(request, opts)
   end
   local parameters = request.signature_parameters or ""
   if parameters ~= "" and parameters ~= DER_NULL then
-    return nil, "pkcs10: ecdsa-with-SHA256 must not carry parameters"
+    return nil, "pkcs10: ecdsa-with-SHA256 parameters must be absent or NULL"
   end
   -- ecdsa.verify also takes compressed points, which this module does not.
   if #request.public_key ~= 65 or string_byte(request.public_key, 1) ~= 4 then

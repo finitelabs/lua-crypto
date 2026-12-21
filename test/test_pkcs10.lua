@@ -582,10 +582,16 @@ local function selftest()
         end,
       },
       {
-        name = "verify refuses ecdsa-with-SHA256 carrying parameters",
+        name = "verify accepts ecdsa-with-SHA256 with an explicit NULL parameter",
         test = function()
-          local valid, err = pkcs10.verify(build({ algorithm = seq(oid_tlv(OID_ECDSA_SHA256) .. NULL) }))
-          assert(valid == nil and contains(err, "must not carry parameters"), tostring(err))
+          assert(pkcs10.verify(build({ algorithm = seq(oid_tlv(OID_ECDSA_SHA256) .. NULL) })) == true)
+        end,
+      },
+      {
+        name = "verify refuses ecdsa-with-SHA256 carrying parameters other than NULL",
+        test = function()
+          local valid, err = pkcs10.verify(build({ algorithm = seq(oid_tlv(OID_ECDSA_SHA256) .. tlv(0x04, "")) }))
+          assert(valid == nil and contains(err, "parameters must be absent or NULL"), tostring(err))
         end,
       },
       {
